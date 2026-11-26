@@ -5,7 +5,11 @@ that afdeling (Data#68, Data#77). For now, the same scripts also build one page 
 Each page is a single HTML file, written into `~/Desktop/review/`. That folder has the same layout and file names as
 `fcdegender.nl/hub/review/` on the website, so the whole folder can be uploaded over FTP in one go.
 
-| Script | How to run it (in Terminal, from this folder) | Writes |
+This README is for whoever runs the scripts. The pages themselves are in Dutch, because their readers, the afdeling
+contacts, are Dutch. Dutch words in quotes below are text as it appears on a page, with an English gloss the first
+time.
+
+| Script | Usage (from this folder) | Writes |
 |---|---|---|
 | `review-page.py` | `python3 review-page.py <NN>`, e.g. `06` | `afd<NN>/afdeling<NN>.html`: map and table of the clubs of afdeling `<NN>` |
 | `review-page.py` | `python3 review-page.py BE` | `belgie/belgie.html`: map and table of the Belgian clubs |
@@ -13,7 +17,8 @@ Each page is a single HTML file, written into `~/Desktop/review/`. That folder h
 | `remarks-page.py` | `python3 remarks-page.py` | `clubs.html`: all active clubs in one list with their description, each tagged with topics that the reader can filter on |
 
 The file names in the last column are inside `~/Desktop/review/` on the Mac, and inside `fcdegender.nl/hub/review/`
-online. Run `index-page.py` last: its "Kaart bijgewerkt" column shows the date each page was last written.
+online. Run `index-page.py` last: its "Kaart bijgewerkt" (map updated) column shows the date each page was last
+written.
 
 Four more files are helpers that the three scripts share; they are not run on their own.
 `status.py` decides whether a club is still active (see "Inactive and rejected clubs"), `level1_clubs.py` reads a club
@@ -22,9 +27,8 @@ footer at the bottom of every page (see their own sections).
 
 ## Data source
 
-The scripts read the same club lists that the apps load: `clubsNL<NN>.level1.json` for each afdeling and
-`clubsBE.level1.json` for Belgium. These "Level 1" files list the clubs, with their name, town, place on the map and
-website; the members of a club are in a separate "Level 2" file, which these scripts don't use.
+The scripts read the same Level 1 files that the apps load: `clubsNL<NN>.level1.json` for each afdeling and
+`clubsBE.level1.json` for Belgium. They don't use Level 2 files.
 
 The scripts read the files from the copy of the iOS repo on this Mac
 (`~/Developer/Xcode projects/SwiftUI/Photo Club Hub/JSON/`), as they are on disk, including any changes not yet
@@ -48,12 +52,11 @@ Belgian clubs can't be Fotobond members, so the page has no Fotobond colors, col
 color of their own.
 
 A page can have notes and doubts about some of its clubs. They are kept in two lists in `review-page.py`, `NOTES` and
-`DOUBTS`. Both are grouped first by page (the afdeling number, or `BE`), then by the club's `nickName`: a short name
-that identifies the club in the JSON, such as `fgDeGender`.
+`DOUBTS`. Both are grouped first by page (the afdeling number, or `BE`), then by the club's `nickName`.
 
-- `NOTES` fills the Opmerking column: why a name or town was chosen, for instance. These notes are not in the JSON and
-  not shown in the apps.
-- `DOUBTS` lists clubs whose afdeling is uncertain. They get a grey marker, and the question goes into the Opmerking
+- `NOTES` fills the "Opmerking" (note) column: why a name or town was chosen, for instance. These notes are not in the
+  JSON and not shown in the apps.
+- `DOUBTS` lists clubs whose afdeling is uncertain. They get a grey marker, and the question goes into the "Opmerking"
   column. The list is empty when nothing is in doubt.
 - When a club moves to another afdeling or gets another `nickName`, move or rename its entries too, or they quietly
   disappear from the page. `review-page.py` prints a warning for every entry whose club is not in the page's file.
@@ -67,10 +70,10 @@ The legend above the map shows only the kinds of marker that occur on that page.
 
 At the bottom of every page is a banner that stays in place while the reader scrolls. It comes from `banner.py` and
 looks like the menu bar on the Photo Club Hub website (the pages that the HTML app generates), so a reader can go on
-from the review pages to the main site: Fotoclubs, Fotomusea, Expertises, Documentatie.
+from the review pages to the main site: "Fotoclubs", "Fotomusea", "Expertises" and "Documentatie".
 
 - It is a simple copy of `SiteNavigationBar` in the HTML app, written in plain CSS rather than with the app's Bootstrap
-  styling, because Bootstrap would change the look of the whole review page. The Documentatie menu is an HTML
+  styling, because Bootstrap would change the look of the whole review page. The "Documentatie" menu is an HTML
   `<details>` element, so it opens without JavaScript.
 - Nothing keeps the copy in step with the original: when the website's menu changes, please change `banner.py` too.
 - Its links and its icon use full web addresses (`https://www.fcdegender.nl/hub/...`), so the banner also works on a
@@ -80,7 +83,8 @@ from the review pages to the main site: Fotoclubs, Fotomusea, Expertises, Docume
 
 Just above the banner, every page says when it was generated. The sentence comes from `footer.py` (Project#28), in
 the same words and date format as on the website's pages:
-"Deze pagina is onderdeel van het Fotoclub Hub netwerk en is gegenereerd op 16 nov 2026, 22:51 GMT+1."
+"Deze pagina is onderdeel van het Fotoclub Hub netwerk en is gegenereerd op 16 nov 2026, 22:51 GMT+1." (This page is
+part of the Fotoclub Hub network and was generated on ...)
 
 - This is the time the page was generated, not the time the club data last changed: regenerating a page gives it a new
   time, even when nothing else changed. A reader can tell from the page alone that later changes in the apps are not
@@ -89,7 +93,7 @@ the same words and date format as on the website's pages:
   builds the same text in plain Python, so the result doesn't depend on the Mac's language settings.
   When the website's wording or date format changes, please change `footer.py` too.
 - Unlike the banner, the footer is printed: on paper, the date matters most.
-- The "Kaart bijgewerkt" column on `index.html` shows the date each page's file was last changed on the Mac. Every page
+- The "Kaart bijgewerkt" column of `index.html` shows the date each page's file was last changed on the Mac. Every page
   is written straight into `~/Desktop/review/`, where `index-page.py` looks, so that is the date in the page's footer.
 
 ## Inactive and rejected clubs
@@ -104,12 +108,13 @@ the old keys `isFormerClub` and `isFormerMuseum` that `status` replaced. Each wa
 
 - `review-page.py` does list an `inactive` or `possiblyInactive` club, because the afdeling contact is the person most
   likely to know whether it really stopped. On the map it is a "ghost": a dotted ring with a pale fill that lies under
-  the other markers. Its label is "Niet meer actief" or "Mogelijk niet meer actief", the same words as in the apps.
-  The pages avoid "gestopt", which next to the Fotobond labels could be read as having left the Fotobond.
+  the other markers. Its label is "Niet meer actief" (no longer active) or "Mogelijk niet meer actief" (may no longer
+  be active), the apps' own Dutch labels. The pages avoid "gestopt" (stopped), which next to the Fotobond labels could
+  be read as having left the Fotobond.
   Both look the same, as in the apps, so they share one legend entry, "(Mogelijk) niet meer actief", which comes last.
-  The Opmerking column, and the text that appears when the reader points at the marker, give the club's own label and
-  the date of the deciding log entry. The introduction above the map counts only the
-  active clubs, and adds one sentence about those that stopped or may have. The Fotobond number stays visible.
+  The "Opmerking" column, and the text that appears when the reader points at the marker, give the club's own label
+  and the date of the deciding log entry. The introduction above the map counts only the active clubs, and adds one
+  sentence about those that stopped or may have. The Fotobond number stays visible.
 - A `rejected` club is out of scope, such as an art circle that is listed only so the club-list generator recognizes
   it. It is on no page and in no count, since the apps never show it. `review-page.py` names it in Terminal, so it
   doesn't go missing without a word.
@@ -119,8 +124,8 @@ the old keys `isFormerClub` and `isFormerMuseum` that `status` replaced. Each wa
 - The pages show the date of the deciding log entry, but not its text or author. This is about audience, not secrecy:
   the JSON is public on GitHub. Data#91 meant the logbook for maintainers (in editing software, and possibly in the
   HTML app), and its entries are working notes in English. To tell a contact in Dutch why we doubt a club still
-  exists, add a sentence to that club's `NOTES` entry (the Opmerking column). Don't put it in the club's remark (the
-  Beschrijving column, which the apps show too): the remark describes the club itself.
+  exists, add a sentence to that club's `NOTES` entry (the "Opmerking" column). Don't put it in the club's remark (the
+  "Beschrijving" (description) column, which the apps show too): the remark describes the club itself.
 - No page links to the addresses in `badWebsites`, the web addresses that a club list blocks on purpose: the scripts
   only read `website`.
 
@@ -129,7 +134,7 @@ the old keys `isFormerClub` and `isFormerMuseum` that `status` replaced. Each wa
 - Running `review-page.py` overwrites that page's file in `~/Desktop/review/`.
   Don't run it as a test for an afdeling whose page is finished, unless that page is meant to be replaced.
 - To test without touching `~/Desktop/review/`, run a script with `HOME` set to a scratch folder that holds a copy of
-  `Developer/Xcode projects/SwiftUI/Photo Club Hub/JSON/`, for example `HOME=<scratch folder> python3 review-page.py 06`.
+  `Developer/Xcode projects/SwiftUI/Photo Club Hub/JSON/`, for example `HOME=<scratch> python3 review-page.py 06`.
   The script then writes to that folder's `Desktop/review/` instead.
 - Where the JSON lists an afdeling's personal members (Fotobond members who belong to no club; now in 03 and 16), they
   appear as one pseudo-club, as in the apps. It has a Fotobond number, so the afdeling's count of Fotobond clubs can be

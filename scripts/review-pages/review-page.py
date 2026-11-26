@@ -25,7 +25,7 @@ from pathlib import Path
 
 from banner import BANNER_CSS, BANNER_HTML
 from footer import FOOTER_CSS, footer_html
-from former import former_entry
+from status import status, status_entry
 from level1_clubs import clubs_with_includes
 
 # afdeling: name as the Fotobond writes it. All 16 afdelingen; there is no afdeling 13. index-page.py reads this, and
@@ -131,6 +131,8 @@ NOTES = {
 # afdeling only decides which file holds them.
 DOUBTS = {}
 
+GHOST_CSS = "background: rgba(255, 255, 255, 0.75); border: 3px dotted #000;"
+
 # key: (label, CSS for the map pin and the legend dot); colors from the Okabe-Ito palette, safe for color blindness.
 # This is also the legend's order, most important first. Which status a club gets is decided in row().
 STATUS = {
@@ -138,11 +140,17 @@ STATUS = {
     "other": ("Geen lid van de Fotobond", "background: #E69F00;"),
     "belgian": ("Club in België", "background: #0072B2;"),  # blue, as the apps use for museums and unmarked pins
     "doubt": ("Twijfel: welke afdeling?", "background: #999999;"),
-    # A club that may have stopped is a ghost: a dotted ring with a pale fill, less prominent than the active clubs
-    # but clear against the map. "Opgeheven" rather than "gestopt", which next to the Fotobond labels could read as
-    # having left the Fotobond.
-    "former": ("Mogelijk opgeheven", "background: rgba(255, 255, 255, 0.75); border: 3px dotted #000;"),
+    # A club that stopped, or may have, is a ghost: a dotted ring with a pale fill, less prominent than the active
+    # clubs but clear against the map. The two keys are the `status` values of status.py, and the labels are the apps'
+    # Dutch ones ("No longer active" and "May no longer be active" in the Data package's String Catalog), so a reader
+    # sees the same words here as in the apps. Not "gestopt", which next to the Fotobond labels could read as having
+    # left the Fotobond.
+    "inactive": ("Niet meer actief", GHOST_CSS),
+    "possiblyInactive": ("Mogelijk niet meer actief", GHOST_CSS),
 }
+GHOSTS = ("inactive", "possiblyInactive")
+# The two ghosts look the same, as in the apps, so they share one legend entry.
+GHOST_LEGEND = "(Mogelijk) niet meer actief"
 MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober",
           "november", "december"]
 
@@ -154,43 +162,50 @@ def remark_nl(club):
     return ""
 
 
-def former_note(club):
-    """For a club that may have stopped: that, and when we noted it (the date of the deciding log entry). Never the
-    log entry's text or author, which aren't for a public page (Data#91)."""
-    entry = former_entry(club)
-    if entry is None:
+def ghost_note(club):
+    """For a club that stopped or may have: its label, and when we noted it (the date of the deciding log entry).
+    Empty for an active club. Never the log entry's text or author, which aren't for a public page (Data#91)."""
+    entry = status_entry(club)
+    if entry is None or entry["status"] not in GHOSTS:
         return ""
+    label = STATUS[entry["status"]][0]
     try:
         day = datetime.date.fromisoformat(entry.get("date", ""))
-        return f"Mogelijk opgeheven, genoteerd op {day.day} {MONTHS[day.month - 1]} {day.year}."
+        return f"{label}, genoteerd op {day.day} {MONTHS[day.month - 1]} {day.year}."
     except (TypeError, ValueError):  # a missing or malformed date doesn't make the club active again
-        return "Mogelijk opgeheven."
+        return f"{label}."
 
 
 def row(club):
     i, o = club["idPlus"], club.get("optional", {})
     number = o.get("nlSpecific", {}).get("fotobondNumber")
-    former = former_note(club)
+    ghost = ghost_note(club)
     doubt = DOUBTS.get(KEY, {}).get(i["nickName"], "")
-    note = " ".join(n for n in (former, NOTES.get(KEY, {}).get(i["nickName"], ""), doubt) if n)
+    note = " ".join(n for n in (ghost, NOTES.get(KEY, {}).get(i["nickName"], ""), doubt) if n)
     return {
         "name": i["fullName"], "town": i["town"],
         "lat": club["coordinates"]["latitude"], "lon": club["coordinates"]["longitude"],
-        "site": o.get("website", ""), "number": number, "remark": remark_nl(club), "note": note, "former": former,
-        # the first that applies wins: former, doubt, then belgian, fotobond or other
-        "status": ("former" if former else "doubt" if doubt else "belgian" if IS_BELGIUM
+        "site": o.get("website", ""), "number": number, "remark": remark_nl(club), "note": note, "ghost": ghost,
+        # the first that applies wins: inactive or possiblyInactive, doubt, then belgian, fotobond or other
+        "status": (status(club) if ghost else "doubt" if doubt else "belgian" if IS_BELGIUM
                    else "fotobond" if number else "other"),
     }
 
 
 # The afdeling's personal members (nickName Persoonlijk<NN>) are listed as one pseudo-club, as in the apps.
+# A rejected club (not in scope, such as an art circle) is left out, as the apps never show it. It is named on stderr,
+# so it doesn't go missing without a word.
 clubs = clubs_with_includes(SOURCE)
-rows = sorted((row(c) for c in clubs), key=lambda r: (r["town"].casefold(), r["name"].casefold()))
-# The counts in the intro are of the active clubs, as on the index page; clubs that may have stopped get a sentence of
-# their own.
-formers = sum(1 for r in rows if r["former"])
-active = len(rows) - formers
-members = sum(1 for r in rows if r["number"] and not r["former"])
+for club in clubs:
+    if status(club) == "rejected":
+        print(f"Note: {club['idPlus']['fullName']} is rejected, so it is not on the page", file=sys.stderr)
+rows = sorted((row(c) for c in clubs if status(c) != "rejected"),
+              key=lambda r: (r["town"].casefold(), r["name"].casefold()))
+# The counts in the intro are of the active clubs, as on the index page; clubs that stopped or may have get a sentence
+# of their own.
+ghosts = sum(1 for r in rows if r["ghost"])
+active = len(rows) - ghosts
+members = sum(1 for r in rows if r["number"] and not r["ghost"])
 
 # A note or doubt whose club isn't in this file would silently go missing, for example after the club moved to another
 # afdeling or got another nickName.
@@ -247,10 +262,15 @@ for r in rows:
 <td class="note">{e(r['note'])}</td>
 </tr>""")
 
-# Only the statuses that occur on this page, in the order of STATUS.
+# Only the statuses that occur on this page, in the order of STATUS, with one entry for both ghosts. A ghost club's own
+# label is in its pop-up text and the Opmerking column.
 used = {r["status"] for r in rows}
+entries = {}  # legend label: the status whose dot it shows
+for key, (label, _) in STATUS.items():
+    if key in used:
+        entries.setdefault(GHOST_LEGEND if key in GHOSTS else label, key)
 legend = "".join(f'<span class="legend"><span class="dot s-{key}"></span>{e(label)}</span>'
-                 for key, (label, _) in STATUS.items() if key in used)
+                 for label, key in entries.items())
 status_css = "\n".join(f"  .s-{key} {{ {css} }}" for key, (_, css) in STATUS.items())
 if IS_BELGIUM:
     membership = ""
@@ -258,14 +278,14 @@ elif members:
     membership = f", waarvan {members} lid van de Fotobond"
 else:
     membership = "; geen ervan is lid van de Fotobond"
-if formers == 1:
-    former_text = (" Daarnaast staat er 1 club bij die misschien opgeheven is: op de kaart een gestippelde cirkel."
-                   " Klopt dat niet, laat het ons dan weten.")
-elif formers:
-    former_text = (f" Daarnaast staan er {formers} clubs bij die misschien opgeheven zijn: op de kaart een gestippelde"
-                   " cirkel. Klopt dat niet, laat het ons dan weten.")
+if ghosts == 1:
+    ghost_text = (" Daarnaast staat er 1 club bij die (mogelijk) niet meer actief is: op de kaart een gestippelde"
+                  " cirkel. Klopt dat niet, laat het ons dan weten.")
+elif ghosts:
+    ghost_text = (f" Daarnaast staan er {ghosts} clubs bij die (mogelijk) niet meer actief zijn: op de kaart een"
+                  " gestippelde cirkel. Klopt dat niet, laat het ons dan weten.")
 else:
-    former_text = ""
+    ghost_text = ""
 
 page = f"""<!doctype html>
 <html lang="nl">
@@ -304,7 +324,7 @@ page = f"""<!doctype html>
 <body>
 <p class="help"><a href="../index.html">&larr; Overzicht per afdeling</a> &nbsp;·&nbsp; <a href="../clubs.html">Alle clubs, met onderwerpen</a></p>
 <h1>{e(HEADING)}</h1>
-<p>De {active} actieve clubs zoals ze nu in Photo Club Hub staan{membership}.{former_text} Ga met de muis over een markering (of tik erop) voor de naam en de korte beschrijving van de club. Een klik op een markering laat ook de website zien.</p>
+<p>De {active} actieve clubs zoals ze nu in Photo Club Hub staan{membership}.{ghost_text} Ga met de muis over een markering (of tik erop) voor de naam en de korte beschrijving van de club. Een klik op een markering laat ook de website zien.</p>
 <div>{legend}</div>
 <div id="map"></div>
 <p class="help"><b>De kaart bedienen:</b> sleep met de muis om de kaart te verschuiven, en zoom in en uit met het scrollwiel of met de knoppen + en - linksboven. Met een trackpad gaat het met twee vingers. Of klik eerst op de kaart: dan verschuiven de pijltjestoetsen de kaart, en zoomen de toetsen + en - in en uit.</p>
@@ -329,10 +349,10 @@ for (const c of clubs) {{
     className: 'pin s-' + c.status, html: '', iconSize: [18, 18],
     iconAnchor: [9 - c.dx, 9 - c.dy], tooltipAnchor: [c.dx, c.dy - 9], popupAnchor: [c.dx, c.dy - 9]
   }});
-  // A ghost (former club) lies under the other pins, so it never hides an active club.
-  const m = L.marker([c.lat, c.lon], {{icon, keyboard: false, zIndexOffset: c.former ? -1000 : 0}}).addTo(map);
+  // A ghost (a club that stopped or may have) lies under the other pins, so it never hides an active club.
+  const m = L.marker([c.lat, c.lon], {{icon, keyboard: false, zIndexOffset: c.ghost ? -1000 : 0}}).addTo(map);
   const desc = (c.remark ? esc(c.remark) : c.site ? '<i>Geen beschrijving.</i>' : '<i>Geen website.</i>')
-    + (c.former ? '<br><i>' + esc(c.former) + '</i>' : '');
+    + (c.ghost ? '<br><i>' + esc(c.ghost) + '</i>' : '');
   m.bindTooltip('<b>' + esc(c.name) + '</b>, ' + esc(c.town) + '<br>' + desc, {{maxWidth: 280, direction: 'top'}});
   const site = c.site ? '<br><a href="' + esc(c.site) + '" target="_blank" rel="noopener">' + esc(c.site.replace(/^https?:\\/\\/(www\\.)?/, '').replace(/\\/$/, '')) + '</a>' : '';
   m.bindPopup('<b>' + esc(c.name) + '</b><br>' + esc(c.town) + site + '<br><br>' + desc);
@@ -346,4 +366,4 @@ map.fitBounds(bounds, {{padding: [30, 30]}});
 
 OUTPUT.parent.mkdir(parents=True, exist_ok=True)
 OUTPUT.write_text(page, encoding="utf-8")
-print(f"{active} active clubs ({members} Fotobond), {formers} possibly stopped, written to {OUTPUT}")
+print(f"{active} active clubs ({members} Fotobond), {ghosts} stopped or possibly stopped, written to {OUTPUT}")

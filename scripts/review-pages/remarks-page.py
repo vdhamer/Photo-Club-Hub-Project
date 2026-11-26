@@ -18,7 +18,7 @@ from pathlib import Path
 
 from banner import BANNER_CSS, BANNER_HTML
 from footer import FOOTER_CSS, footer_html
-from former import former_entry
+from status import status
 from level1_clubs import clubs_with_includes
 
 if len(sys.argv) != 1:
@@ -74,11 +74,12 @@ def remark_nl(club):
 rows = []
 # Belgian clubs have no Fotobond afdeling, so their Afdeling column says BE.
 # The afdeling's personal members (nickName Persoonlijk<NN>) are listed as one pseudo-club, as in the apps.
-# Clubs that may have stopped are left out, as the apps hide them; their afdeling's review page lists them.
+# Only active clubs are listed, as the apps hide the others. Clubs that stopped or may have are on their afdeling's review
+# page; rejected clubs are on no page.
 for path in sorted(SOURCE_DIR.glob("clubsNL[0-9][0-9].level1.json")) + [SOURCE_DIR / "clubsBE.level1.json"]:
     afdeling = re.search(r"clubs(?:NL(\d\d)|(BE))", path.name).group(1) or "BE"
     for club in clubs_with_includes(path):
-        if former_entry(club) is not None:
+        if status(club) != "active":
             continue
         i, o = club["idPlus"], club.get("optional", {})
         rows.append({"name": i["fullName"], "town": i["town"], "afdeling": afdeling, "site": o.get("website", ""),

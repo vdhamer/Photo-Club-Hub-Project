@@ -22,7 +22,7 @@ from pathlib import Path
 
 from banner import BANNER_CSS, BANNER_HTML
 from footer import FOOTER_CSS, footer_html
-from former import former_entry
+from status import status
 from level1_clubs import clubs_with_includes
 
 if len(sys.argv) != 1:
@@ -47,8 +47,9 @@ AFDELINGEN, BELGIUM = constant("AFDELINGEN"), constant("BELGIUM")
 
 def counts(path):
     # The afdeling's personal members (nickName Persoonlijk<NN>) count as one pseudo-club, as in the apps.
-    # Clubs that may have stopped don't count: the page describes the clubs shown in the apps, which hide them.
-    clubs = [c for c in clubs_with_includes(path) if former_entry(c) is None]
+    # Only active clubs count: the page describes the clubs shown in the apps, which hide inactive, possibly inactive
+    # and rejected ones.
+    clubs = [c for c in clubs_with_includes(path) if status(c) == "active"]
     return sum(1 for c in clubs if c.get("optional", {}).get("nlSpecific", {}).get("fotobondNumber")), len(clubs)
 
 
