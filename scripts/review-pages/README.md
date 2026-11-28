@@ -36,8 +36,10 @@ committed. Before a page goes online, that copy should match GitHub `main`, whic
 The paths deliberately follow one person's folder layout: these are personal tools, not part of building the apps.
 
 A club list can name other club lists in `level1URLIncludes`. The apps then load those lists as well, and so do the
-scripts: `clubsBE.level1.json` includes `clubsBE-Antwerpen.level1.json`, so the Belgian page and its counts cover the
-clubs of both files. `level1_clubs.py` looks for each included file by its name in the same folder on the Mac, rather
+scripts: `clubsBE.level1.json` includes one file per Belgian province and one for Brussels (`clubsBE-Antwerpen`,
+`clubsBE-OostVlaanderen`, `clubsBE-WestVlaanderen`, `clubsBE-Limburg`, `clubsBE-VlaamsBrabant`, `clubsBE-Brussel`), so
+the Belgian page and its counts cover the clubs of all of them. `level1_clubs.py` also tells the Belgian page which
+file each club came from. It looks for each included file by its name in the same folder on the Mac, rather
 than downloading it from GitHub, so the pages show the local copy throughout. If an included file isn't there, the
 script stops with a message, rather than build a page that quietly lacks that file's clubs.
 
@@ -48,8 +50,10 @@ as the Fotobond writes it. `BELGIUM` holds the folder and file name of the Belgi
 `index-page.py` reads both from `review-page.py`, so they are written down in only one place.
 
 Belgium has no afdelingen (not in Photo Club Hub, at least not yet), so its page is named after the country.
-Belgian clubs can't be Fotobond members, so the page has no Fotobond colors, column or count: all its clubs get one
-color of their own.
+Belgian clubs can't be Fotobond members, so the page has no Fotobond colors, column or count. Instead, a club's color
+and its "Regio" column show the province (or Brussels) whose file it is in. `REGIONS` in `review-page.py` links each
+file to its region; add a line there when a Belgian file is added. A club in `clubsBE` itself, or in a file missing
+from `REGIONS`, gets the plain Belgian blue and an empty "Regio".
 
 A page can have notes and doubts about some of its clubs. They are kept in two lists in `review-page.py`, `NOTES` and
 `DOUBTS`. Both are grouped first by page (the afdeling number, or `BE`), then by the club's `nickName`.
@@ -62,7 +66,11 @@ A page can have notes and doubts about some of its clubs. They are kept in two l
   disappear from the page. `review-page.py` prints a warning for every entry whose club is not in the page's file.
 
 The map markers use colors from the Okabe-Ito palette, which people with color blindness can tell apart: green for a
-Fotobond club, orange for another club, grey for a club whose afdeling is in doubt, blue for a Belgian club.
+Fotobond club, orange for another club, grey for a club whose afdeling is in doubt. On the Belgian page each region
+has its own color, listed in the legend from west to east: green West-Vlaanderen, sky blue Oost-Vlaanderen,
+vermillion Brussel, reddish purple Vlaams-Brabant, blue Antwerpen, yellow Limburg. That order is fixed in `STATUS`,
+because it describes Belgium, not the clubs. Orange is not used there, since it means "not a Fotobond member" on the
+Dutch pages; green is, because six colors are needed and the Belgian page has no Fotobond legend.
 A club that stopped, or may have, is a dotted ring instead (see "Inactive and rejected clubs").
 The legend above the map shows only the kinds of marker that occur on that page.
 

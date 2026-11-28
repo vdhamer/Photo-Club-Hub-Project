@@ -26,7 +26,7 @@ from pathlib import Path
 from banner import BANNER_CSS, BANNER_HTML
 from footer import FOOTER_CSS, footer_html
 from status import status, status_entry
-from level1_clubs import clubs_with_includes
+from level1_clubs import clubs_with_sources
 
 # afdeling: name as the Fotobond writes it. All 16 afdelingen; there is no afdeling 13. index-page.py reads this, and
 # BELGIUM below, from this file.
@@ -124,6 +124,8 @@ NOTES = {
         "Kollectiv9": "Markering op de plaats van de tentoonstelling in 2025; waar het collectief samenkomt, weten we niet.",
         "viZie": "Markering op de plaats van de tentoonstelling in 2026; waar het collectief samenkomt, weten we niet.",
         "fgSpectrumBerchem": "Naam zoals op de website van de club; Fotogroep Antwerpen noemt Koninklijke Fotokring Spectrum.",
+        "fotokunstDuffel": "Twijfel: de website is sinds 2019 niet veranderd.",
+        "kritika": "Twijfel: het nieuwste bericht op de website is van oktober 2024.",
     },
 }
 
@@ -133,11 +135,34 @@ DOUBTS = {}
 
 GHOST_CSS = "background: rgba(255, 255, 255, 0.75); border: 3px dotted #000;"
 
+# Each Belgian province has its own Level 1 file, included from clubsBE, and Brussels (a region, not a province) has
+# one too. On the Belgian page a club's color and its "Regio" column come from that file. Key: file name; value: the
+# key of its entry in STATUS, and the region's name as the column shows it. A club in clubsBE itself, or in a file not
+# listed here, gets the plain "belgian" color and an empty column.
+REGIONS = {
+    "clubsBE-Antwerpen.level1.json": ("be-antwerpen", "Antwerpen"),
+    "clubsBE-OostVlaanderen.level1.json": ("be-oostvlaanderen", "Oost-Vlaanderen"),
+    "clubsBE-WestVlaanderen.level1.json": ("be-westvlaanderen", "West-Vlaanderen"),
+    "clubsBE-Limburg.level1.json": ("be-limburg", "Limburg"),
+    "clubsBE-VlaamsBrabant.level1.json": ("be-vlaamsbrabant", "Vlaams-Brabant"),
+    "clubsBE-Brussel.level1.json": ("be-brussel", "Brussel"),
+}
+
 # key: (label, CSS for the map pin and the legend dot); colors from the Okabe-Ito palette, safe for color blindness.
 # This is also the legend's order, most important first. Which status a club gets is decided in row().
+# The Belgian regions avoid orange, which means "not a Fotobond member" on the Dutch pages. Green is used for one
+# region anyway: six colors are needed, and the Belgian page has no Fotobond legend to confuse it with.
+# The regions are listed from west to east, so the legend reads like the map. That order describes Belgium, not the
+# clubs, so it is fixed here; Vlaams-Brabant comes before Antwerpen because its center lies slightly further west.
 STATUS = {
     "fotobond": ("Lid van de Fotobond", "background: #009E73;"),
     "other": ("Geen lid van de Fotobond", "background: #E69F00;"),
+    "be-westvlaanderen": ("West-Vlaanderen", "background: #009E73;"),
+    "be-oostvlaanderen": ("Oost-Vlaanderen", "background: #56B4E9;"),
+    "be-brussel": ("Brussel", "background: #D55E00;"),
+    "be-vlaamsbrabant": ("Vlaams-Brabant", "background: #CC79A7;"),
+    "be-antwerpen": ("Antwerpen", "background: #0072B2;"),
+    "be-limburg": ("Limburg", "background: #F0E442;"),
     "belgian": ("Club in België", "background: #0072B2;"),  # blue, as the apps use for museums and unmarked pins
     "doubt": ("Twijfel: welke afdeling?", "background: #999999;"),
     # A club that stopped, or may have, is a ghost: a dotted ring with a pale fill, less prominent than the active
@@ -176,18 +201,20 @@ def ghost_note(club):
         return f"{label}."
 
 
-def row(club):
+def row(club, source):
+    """`source` is the name of the Level 1 file the club is in; on the Belgian page it decides the region."""
     i, o = club["idPlus"], club.get("optional", {})
     number = o.get("nlSpecific", {}).get("fotobondNumber")
     ghost = ghost_note(club)
     doubt = DOUBTS.get(KEY, {}).get(i["nickName"], "")
     note = " ".join(n for n in (ghost, NOTES.get(KEY, {}).get(i["nickName"], ""), doubt) if n)
+    region_key, region = REGIONS.get(source, ("belgian", ""))
     return {
-        "name": i["fullName"], "town": i["town"],
+        "name": i["fullName"], "town": i["town"], "region": region if IS_BELGIUM else "",
         "lat": club["coordinates"]["latitude"], "lon": club["coordinates"]["longitude"],
         "site": o.get("website", ""), "number": number, "remark": remark_nl(club), "note": note, "ghost": ghost,
-        # the first that applies wins: inactive or possiblyInactive, doubt, then belgian, fotobond or other
-        "status": (status(club) if ghost else "doubt" if doubt else "belgian" if IS_BELGIUM
+        # the first that applies wins: inactive or possiblyInactive, doubt, then a Belgian region, fotobond or other
+        "status": (status(club) if ghost else "doubt" if doubt else region_key if IS_BELGIUM
                    else "fotobond" if number else "other"),
     }
 
@@ -195,11 +222,12 @@ def row(club):
 # The afdeling's personal members (nickName Persoonlijk<NN>) are listed as one pseudo-club, as in the apps.
 # A rejected club (not in scope, such as an art circle) is left out, as the apps never show it. It is named on stderr,
 # so it doesn't go missing without a word.
-clubs = clubs_with_includes(SOURCE)
+pairs = clubs_with_sources(SOURCE)
+clubs = [club for _, club in pairs]
 for club in clubs:
     if status(club) == "rejected":
         print(f"Note: {club['idPlus']['fullName']} is rejected, so it is not on the page", file=sys.stderr)
-rows = sorted((row(c) for c in clubs if status(c) != "rejected"),
+rows = sorted((row(c, source) for source, c in pairs if status(c) != "rejected"),
               key=lambda r: (r["town"].casefold(), r["name"].casefold()))
 # The counts in the intro are of the active clubs, as on the index page; clubs that stopped or may have get a sentence
 # of their own.
@@ -256,6 +284,7 @@ for r in rows:
     table_rows.append(f"""<tr>
 <td class="name">{e(r['name'])}</td>
 <td>{e(r['town'])}</td>
+{f"<td>{e(r['region'])}</td>" if IS_BELGIUM else ""}
 <td>{site_link(r['site'])}</td>
 {"" if IS_BELGIUM else f'<td class="num">{r["number"]:04d}</td>' if r["number"] else '<td class="num"></td>'}
 <td>{remark}</td>
@@ -332,7 +361,7 @@ page = f"""<!doctype html>
 <h2>De clubs</h2>
 <p>Naam en plaats zijn het belangrijkst om te controleren: samen bepalen ze welke club het is. Markering, beschrijving en website kunnen altijd nog veranderen.</p>
 <div class="scroll"><table>
-<tr><th>Club</th><th>Plaats</th><th>Website</th>{"" if IS_BELGIUM else "<th>Fotobond-nr.</th>"}<th>Beschrijving</th><th>Opmerking</th></tr>
+<tr><th>Club</th><th>Plaats</th>{"<th>Regio</th>" if IS_BELGIUM else ""}<th>Website</th>{"" if IS_BELGIUM else "<th>Fotobond-nr.</th>"}<th>Beschrijving</th><th>Opmerking</th></tr>
 {''.join(table_rows)}
 </table></div>
 
