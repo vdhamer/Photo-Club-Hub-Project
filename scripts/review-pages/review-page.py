@@ -313,7 +313,7 @@ if not COUNTRY_PAGE:
     path += f' &rsaquo; <a href="../{COUNTRY.page}">{e(COUNTRY.name)}</a>'
 # A country's page has up to three parts, with links to them at the top, since the map is tall and the list long.
 regions = region_section(COUNTRY, club_entries) if COUNTRY_PAGE else ""
-list_heading = "Alle clubs" if COUNTRY_PAGE else "De clubs"
+list_heading = f"Alle {COUNTRY.adjective} clubs" if COUNTRY_PAGE else "De clubs"
 jumps = " &nbsp;·&nbsp; ".join(
     ['<a href="#kaart">Kaart</a>']
     + ([f'<a href="#regions">Per {COUNTRY.region_word}</a>'] if regions else [])

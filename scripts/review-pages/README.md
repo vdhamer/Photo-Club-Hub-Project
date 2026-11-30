@@ -47,9 +47,9 @@ lacks that file's clubs.
 
 ## Countries and regions
 
-`COUNTRIES` in `countries.py` holds everything that differs per country: its code, its names in Dutch, the folder of
-its page, its regions and which of them had a review round (`reviewed`), whether its clubs can be Fotobond members,
-and the height of its map. Apart from the
+`COUNTRIES` in `countries.py` holds everything that differs per country: its code, its name and adjective in Dutch, the
+folder of its page, its regions and which of them had a review round (`reviewed`), whether its clubs can be Fotobond
+members, and the height of its map. Apart from the
 keys of `NOTES` and `DOUBTS`, the scripts contain no country names or codes. They only ask what a country has, so
 adding one takes no change to them.
 

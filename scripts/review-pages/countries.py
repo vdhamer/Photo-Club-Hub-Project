@@ -34,7 +34,8 @@ class Region:
 @dataclass(frozen=True)
 class Country:
     code: str
-    name: str  # the name and the region words are Dutch, because the readers are
+    name: str  # the name, the adjective and the region words are Dutch, because the readers are
+    adjective: str  # in the form used before a plural, e.g. "Nederlandse clubs"
     folder: str  # folder and file name of the country's page
     regions: tuple = ()  # in the order of the legend and the index
     region_words: tuple = ("regio", "regio's")  # singular and plural
@@ -83,7 +84,7 @@ COUNTRIES = (
     # identify the afdeling: its number is printed in every pin and legend dot, which also keeps the pins apart for
     # readers with color blindness.
     Country(
-        code="NL", name="Nederland", folder="nederland", has_fotobond=True, map_height=860,
+        code="NL", name="Nederland", adjective="Nederlandse", folder="nederland", has_fotobond=True, map_height=860,
         region_words=("afdeling", "afdelingen"), region_page="afd{0}/afdeling{0}.html",
         reviewed=("03", "06", "15", "16"),
         regions=(
@@ -110,7 +111,7 @@ COUNTRIES = (
     # avoid orange, which means "not a Fotobond member" on the afdeling pages. Green is used for one region anyway: six
     # colors are needed, and the Belgian page has no Fotobond legend to confuse it with.
     Country(
-        code="BE", name="België", folder="belgie",
+        code="BE", name="België", adjective="Belgische", folder="belgie",
         regions=(
             Region("clubsBE-WestVlaanderen", "West-Vlaanderen", "#009E73"),
             Region("clubsBE-OostVlaanderen", "Oost-Vlaanderen", "#56B4E9"),
