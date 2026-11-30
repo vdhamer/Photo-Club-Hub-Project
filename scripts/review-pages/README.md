@@ -17,6 +17,8 @@ time.
 | `index-page.py` | `python3 index-page.py` | `index.html`: one row per country, with its number of clubs and a link to its page, and a link to `clubs.html` |
 | `remarks-page.py` | `python3 remarks-page.py` | `clubs.html`: all active clubs in one list with their description, each tagged with topics that the reader can filter on |
 
+`build-all-pages.sh` runs all three for every page (see "Publishing the whole set").
+
 The file names in the last column are inside `~/Desktop/review/` on the Mac, and inside `fcdegender.nl/hub/review/`
 online. Run `index-page.py` last: its "Kaart bijgewerkt" (map updated) column shows the date each country's page was
 last written.
@@ -61,9 +63,9 @@ To add a country:
 
 1. Add an entry to `COUNTRIES`, with its regions in the order in which the legend should show them. A country without
    regions is fine too: its pins are all blue, and its table has no region column.
-2. Add its code to the command in "Publishing the whole set", as well as the numbers of its regions, if they have any.
-   Numbers and codes are the keys of the pages and of `NOTES`, so they must be unique across all countries.
-   `countries.py` stops with a message if they are not.
+2. Give it a code, and its regions numbers if they have any, that no other country or region uses: they are the keys
+   of the pages and of `NOTES`. `countries.py` stops with a message if they are not unique.
+   `build-all-pages.sh` takes the keys from there, so it needs no change.
 
 Every script starts by printing a warning for a `clubs*.level1.json` file that is not in `countries.py`, and for a
 region's file that its country's own file doesn't include. So a forgotten country or region doesn't go missing
@@ -189,13 +191,14 @@ the old keys `isFormerClub` and `isFormerMuseum` that `status` replaced. Each wa
 ## Publishing the whole set
 
 To rebuild everything before uploading `~/Desktop/review/` to `fcdegender.nl/hub/review/`, first check that the JSON
-folder matches GitHub `main` (see "Data source"). Then run, from this folder, in this order:
+folder matches GitHub `main` (see "Data source"). Then run, from this folder:
 
 ```bash
-for k in 01 02 03 04 05 06 07 08 09 10 11 12 14 15 16 17 NL BE; do python3 review-page.py $k; done
-python3 remarks-page.py
-python3 index-page.py
+./build-all-pages.sh
 ```
+
+It runs `review-page.py` for every page in `countries.py`, then `remarks-page.py` and `index-page.py`. It stops at the
+first script that fails.
 
 - `index-page.py` goes last: its "Kaart bijgewerkt" column shows when each country's page was written, and its counts
   come from the same data.
