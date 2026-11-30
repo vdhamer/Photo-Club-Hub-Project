@@ -15,14 +15,10 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 
-def clubs_with_includes(path):
-    """The clubs in the Level 1 file at `path`, followed by those of its includes, depth first."""
-    return [club for _, club in clubs_with_sources(path)]
-
-
 def clubs_with_sources(path, _seen=None):
-    """Like clubs_with_includes, but each club comes with the name of the file it is in, as (file name, club) pairs.
-    The Belgian page uses the file name to tell the regions apart, since each Belgian province has its own file."""
+    """The clubs in the Level 1 file at `path`, followed by those of its includes, depth first, as (file name, club)
+    pairs. The file name is that of the file the club itself is in, which tells the regions apart, since each has its
+    own file."""
     seen = _seen if _seen is not None else set()
     path = Path(path)
     if path.name in seen:

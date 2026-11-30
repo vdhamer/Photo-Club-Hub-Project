@@ -1,31 +1,31 @@
 #!/usr/bin/env python3
 # Created by Claude Code (guided by Peter van den Hamer) on 27/10/2026.
 
-"""Build one page listing the clubs of all Fotobond afdelingen with their Dutch remark, to show clubs what other clubs
-do: the remarks name activity formats (photo chains, joint exhibitions, working groups) a club board can borrow.
+"""Build one page listing the clubs of all countries (see countries.py) with their Dutch remark, to show clubs what
+other clubs do: the remarks name activity formats (photo chains, joint exhibitions, working groups) a club board can
+borrow.
 
 Usage: python3 remarks-page.py
-Reads every clubsNL<afdeling>.level1.json from the iOS repo's working tree, which should match what is live on GitHub
-main. Writes one self-contained HTML file into ~/Desktop/review, which mirrors fcdegender.nl/hub/review, as
-clubs.html. The texts on the page are Dutch, because the readers are Dutch.
+Reads the Level 1 files of every country from the iOS repo's working tree, which should match what is live on GitHub
+main. Writes one self-contained HTML file into ~/Desktop/review, which mirrors fcdegender.nl/hub/review, as clubs.html.
+The texts on the page are Dutch, because the readers are Dutch.
 Companion of review-page.py, which makes the per-afdeling map for an afdeling's contact.
 """
 
 import html
 import re
 import sys
-from pathlib import Path
 
 from banner import BANNER_CSS, BANNER_HTML
 from footer import FOOTER_CSS, footer_html
 from status import status
-from level1_clubs import clubs_with_includes
+from countries import COUNTRIES, SITE, join, warn_about_missing_clubs
 
 if len(sys.argv) != 1:
     sys.exit("Usage: python3 remarks-page.py (no arguments)")
 
-SOURCE_DIR = Path.home() / "Developer/Xcode projects/SwiftUI/Photo Club Hub/JSON"
-OUTPUT = Path.home() / "Desktop/review/clubs.html"  # Desktop/review mirrors fcdegender.nl/hub/review
+warn_about_missing_clubs()
+OUTPUT = SITE / "clubs.html"
 
 
 # Topics a club board might look for, each found by a pattern in the lower-cased Dutch remark. A remark can have
@@ -72,23 +72,26 @@ def remark_nl(club):
 
 
 rows = []
-# Belgian clubs have no Fotobond afdeling, so their Afdeling column says BE.
+# A club without an afdeling, such as a Belgian one, has its country's code in the Afdeling column.
 # The afdeling's personal members (nickName Persoonlijk<NN>) are listed as one pseudo-club, as in the apps.
 # Only active clubs are listed, as the apps hide the others. Clubs that stopped or may have are on their afdeling's review
 # page; rejected clubs are on no page.
-for path in sorted(SOURCE_DIR.glob("clubsNL[0-9][0-9].level1.json")) + [SOURCE_DIR / "clubsBE.level1.json"]:
-    afdeling = re.search(r"clubs(?:NL(\d\d)|(BE))", path.name).group(1) or "BE"
-    for club in clubs_with_includes(path):
+for country in COUNTRIES:
+    for region, club in country.clubs():
         if status(club) != "active":
             continue
         i, o = club["idPlus"], club.get("optional", {})
-        rows.append({"name": i["fullName"], "town": i["town"], "afdeling": afdeling, "site": o.get("website", ""),
+        rows.append({"name": i["fullName"], "town": i["town"], "afdeling": country.key_of(region), "site": o.get("website", ""),
                      "number": o.get("nlSpecific", {}).get("fotobondNumber"), "remark": remark_nl(club)})
         rows[-1]["topics"] = topics(rows[-1]["remark"])
 rows.sort(key=lambda r: (r["town"].casefold(), r["name"].casefold()))
 members = sum(1 for r in rows if r["number"])
-afdelingen = sorted({r["afdeling"] for r in rows} - {"BE"})
-belgian = sum(1 for r in rows if r["afdeling"] == "BE")
+codes = {c.code for c in COUNTRIES}
+afdelingen = sorted({r["afdeling"] for r in rows} - codes)
+# How many clubs each country has that are in no afdeling, for the countries that have any.
+elsewhere = {c: n for c in COUNTRIES if (n := sum(1 for r in rows if r["afdeling"] == c.code))}
+origin = join([f"de afdelingen {', '.join(afdelingen)}",
+               *(f"{n} uit {c.name} (afdeling {c.code})" for c, n in elsewhere.items())])
 topic_counts = {t: sum(1 for r in rows if t in r["topics"]) for t in [*TOPICS, OTHER]}
 
 e = html.escape
@@ -146,9 +149,9 @@ page = f"""<!doctype html>
 {FOOTER_CSS}{BANNER_CSS}</style>
 </head>
 <body>
-<p class="help"><a href="index.html">&larr; Overzicht per afdeling</a></p>
+<p class="help"><a href="index.html">&larr; Alle landen</a></p>
 <h1>Fotoclubs en hun activiteiten</h1>
-<p>De {len(rows)} clubs zoals ze nu in Photo Club Hub staan, uit de afdelingen {", ".join(afdelingen)}{f" en {belgian} uit België (afdeling BE)" if belgian else ""}, waarvan
+<p>De {len(rows)} clubs zoals ze nu in Photo Club Hub staan, uit {origin}, waarvan
 {members} lid van de Fotobond. Bij veel clubs staat een korte beschrijving van iets wat de club anders doet: een
 fotoketting, een gezamenlijke expositie, werkgroepen. Zo kan een clubbestuur zien wat elders werkt.</p>
 <p><input id="filter" type="search" placeholder="Zoek, bijvoorbeeld fotoketting of expositie" autofocus>
@@ -158,7 +161,7 @@ soms wat grof.</p>
 <div id="topics">{buttons}</div>
 <p class="help">Gesorteerd op plaats. De naam van een club is een link naar haar website.</p>
 <div class="scroll"><table>
-<thead><tr><th>Club</th><th>Plaats</th><th>Afdeling</th><th>Fotobond-nr.</th><th>Beschrijving</th><th>Onderwerpen</th></tr></thead>
+<thead><tr><th>Club</th><th>Plaats</th><th>Afdeling</th><th>Fotobond-nr.</th><th>Bijzonderheden</th><th>Onderwerpen</th></tr></thead>
 <tbody>
 {''.join(table_rows)}
 </tbody>

@@ -2,14 +2,14 @@
 # Created by Claude Code (guided by Peter van den Hamer) on 19/10/2026.
 
 """Build a review page (map + table) of the clubs of one Fotobond afdeling, for the afdeling's contact (Data#68), or
-of the Belgian clubs.
+of a whole country.
 
-Usage: python3 review-page.py <afdeling>      e.g. python3 review-page.py 06
-       python3 review-page.py BE              for Belgium
-Reads clubsNL<afdeling>.level1.json (or clubsBE.level1.json) from the iOS repo's working tree, which should match what
-is live on GitHub main, so the page shows what the reader sees in the apps.
+Usage: python3 review-page.py <key>      a region's number, e.g. 06, or a country code, e.g. NL or BE
+The keys, and everything else that differs per country, come from countries.py.
+Reads the Level 1 files of that region or country from the iOS repo's working tree, which should match what is live on
+GitHub main, so the page shows what the reader sees in the apps.
 Writes one self-contained HTML file into ~/Desktop/review, which mirrors fcdegender.nl/hub/review, at the same path
-as online: afd<afdeling>/afdeling<afdeling>.html, or belgie/belgie.html.
+as online, e.g. afd06/afdeling06.html or belgie/belgie.html.
 The texts on the page are Dutch, because the reader is Dutch.
 
 Generalized from review-page-03.py, which also compared a search draft against the file. Here the review comes
@@ -21,55 +21,41 @@ import html
 import json
 import math
 import sys
-from pathlib import Path
 
 from banner import BANNER_CSS, BANNER_HTML
 from footer import FOOTER_CSS, footer_html
 from status import status, status_entry
-from level1_clubs import clubs_with_sources
+from countries import COUNTRIES, PAGES, SITE, warn_about_missing_clubs
+from region_table import REGION_TABLE_CSS, region_section
 
-# afdeling: name as the Fotobond writes it. All 16 afdelingen; there is no afdeling 13. index-page.py reads this, and
-# BELGIUM below, from this file.
-AFDELINGEN = {
-    "01": "Groningen",
-    "02": "Friesland",
-    "03": "Drenthe-Vechtdal",
-    "04": "Transijssel",
-    "05": "Twente",
-    "06": "Gelderland Zuid",
-    "07": "Utrecht-'t Gooi",
-    "08": "Noord-Holland Noord",
-    "09": "Kennemerland",
-    "10": "Amsterdam",
-    "11": "Zuid-Holland Noord",
-    "12": "Zuid-Holland Zuid",
-    "14": "Zeeland",
-    "15": "Brabant West",
-    "16": "Brabant Oost",
-    "17": "Limburg",
-}
-# Belgium has no afdelingen, so its page is named after the country, not like an afdeling's page: this is its folder
-# and file name. It has no Fotobond colors or numbers, since Belgian clubs can't be members.
-BELGIUM = "belgie"
+if len(sys.argv) != 2 or sys.argv[1] not in PAGES:
+    sys.exit(f"Usage: python3 review-page.py <key>, one of {', '.join(PAGES)}")
+warn_about_missing_clubs()
 
-if len(sys.argv) != 2 or sys.argv[1] not in [*AFDELINGEN, "BE"]:
-    sys.exit(f"Usage: python3 review-page.py <afdeling>, one of {', '.join(AFDELINGEN)}, or BE for Belgium")
+KEY = sys.argv[1]
+COUNTRY, REGION = PAGES[KEY]  # REGION is None on a country's page
+COUNTRY_PAGE = REGION is None
+PAGE = COUNTRY.page if COUNTRY_PAGE else COUNTRY.page_of(REGION)
+OUTPUT = SITE / PAGE
+HEADING = ("Fotoclubs in " + (COUNTRY.name if COUNTRY_PAGE
+                              else f"{COUNTRY.region_word} {REGION.number}, {REGION.name}"))
+# What a page of this kind has, so the code below never asks which country it is:
+SHOWS_REGIONS = COUNTRY_PAGE and bool(COUNTRY.regions)  # a color per region and a column with its name
+NUMBERED_PINS = COUNTRY_PAGE and bool(COUNTRY.numbered_regions)  # the region's number in pins and legend
+COLORED_BY_FOTOBOND = not COUNTRY_PAGE and COUNTRY.has_fotobond
+# On a Fotobond country's page the colors are the regions', so the pop-ups say who is a member.
+MEMBERSHIP_IN_POPUPS = COUNTRY_PAGE and COUNTRY.has_fotobond
 
-KEY = sys.argv[1]  # the afdeling's number, or BE; it also keys NOTES and DOUBTS
-IS_BELGIUM = KEY == "BE"
-JSON_DIR = Path.home() / "Developer/Xcode projects/SwiftUI/Photo Club Hub/JSON"
-SITE = Path.home() / "Desktop/review"  # mirrors fcdegender.nl/hub/review, so it can be uploaded as one tree
-if IS_BELGIUM:
-    SOURCE = JSON_DIR / "clubsBE.level1.json"
-    OUTPUT = SITE / f"{BELGIUM}/{BELGIUM}.html"
-    HEADING = "Fotoclubs in België"
-else:
-    SOURCE = JSON_DIR / f"clubsNL{KEY}.level1.json"
-    OUTPUT = SITE / f"afd{KEY}/afdeling{KEY}.html"
-    HEADING = f"Fotoclubs in afdeling {KEY}, {AFDELINGEN[KEY]}"
 
-# Short notes per club, keyed by page (afdeling or BE) and then by nickName (unique across all files): mostly how its
-# name or town was chosen, because fullName and town identify a club and are costly to change later.
+def text_color(background):
+    """Black or white, whichever reads better on the background color."""
+    r, g, b = (int(background[i:i + 2], 16) for i in (1, 3, 5))
+    return "#000" if 0.299 * r + 0.587 * g + 0.114 * b > 140 else "#fff"
+
+
+# Short notes per club, keyed by afdeling number, or by country code for a club without one, and then by nickName
+# (unique across all files): mostly how its name or town was chosen, because fullName and town identify a club and are
+# costly to change later.
 NOTES = {
     "03": {
         "fcAfovera": "De website noemt nog bijeenkomsten bij leden thuis; de markering blijft op de Maasstraat.",
@@ -135,36 +121,20 @@ DOUBTS = {}
 
 GHOST_CSS = "background: rgba(255, 255, 255, 0.75); border: 3px dotted #000;"
 
-# Each Belgian province has its own Level 1 file, included from clubsBE, and Brussels (a region, not a province) has
-# one too. On the Belgian page a club's color and its "Regio" column come from that file. Key: file name; value: the
-# key of its entry in STATUS, and the region's name as the column shows it. A club in clubsBE itself, or in a file not
-# listed here, gets the plain "belgian" color and an empty column.
-REGIONS = {
-    "clubsBE-Antwerpen.level1.json": ("be-antwerpen", "Antwerpen"),
-    "clubsBE-OostVlaanderen.level1.json": ("be-oostvlaanderen", "Oost-Vlaanderen"),
-    "clubsBE-WestVlaanderen.level1.json": ("be-westvlaanderen", "West-Vlaanderen"),
-    "clubsBE-Limburg.level1.json": ("be-limburg", "Limburg"),
-    "clubsBE-VlaamsBrabant.level1.json": ("be-vlaamsbrabant", "Vlaams-Brabant"),
-    "clubsBE-Brussel.level1.json": ("be-brussel", "Brussel"),
-}
-
-# key: (label, CSS for the map pin and the legend dot); colors from the Okabe-Ito palette, safe for color blindness.
+# key: (label, CSS for the map pin and the legend dot); colors from the Okabe-Ito palette, safe for color blindness,
+# except where a country's regions need more colors than it has (see countries.py).
 # This is also the legend's order, most important first. Which status a club gets is decided in row().
-# The Belgian regions avoid orange, which means "not a Fotobond member" on the Dutch pages. Green is used for one
-# region anyway: six colors are needed, and the Belgian page has no Fotobond legend to confuse it with.
-# The regions are listed from west to east, so the legend reads like the map. That order describes Belgium, not the
-# clubs, so it is fixed here; Vlaams-Brabant comes before Antwerpen because its center lies slightly further west.
-STATUS = {
-    "fotobond": ("Lid van de Fotobond", "background: #009E73;"),
-    "other": ("Geen lid van de Fotobond", "background: #E69F00;"),
-    "be-westvlaanderen": ("West-Vlaanderen", "background: #009E73;"),
-    "be-oostvlaanderen": ("Oost-Vlaanderen", "background: #56B4E9;"),
-    "be-brussel": ("Brussel", "background: #D55E00;"),
-    "be-vlaamsbrabant": ("Vlaams-Brabant", "background: #CC79A7;"),
-    "be-antwerpen": ("Antwerpen", "background: #0072B2;"),
-    "be-limburg": ("Limburg", "background: #F0E442;"),
-    "belgian": ("Club in België", "background: #0072B2;"),  # blue, as the apps use for museums and unmarked pins
-    "doubt": ("Twijfel: welke afdeling?", "background: #999999;"),
+# Only the kinds that this page can have. A region's key is its file name, which no other region has.
+STATUS = {}
+if COLORED_BY_FOTOBOND:
+    STATUS["fotobond"] = ("Lid van de Fotobond", "background: #009E73;")
+    STATUS["other"] = ("Geen lid van de Fotobond", "background: #E69F00;")
+if SHOWS_REGIONS:
+    for r in COUNTRY.regions:
+        STATUS[r.file] = (r.name, f"background: {r.color};" + (f" color: {text_color(r.color)};" if r.number else ""))
+STATUS |= {
+    "plain": (f"Club in {COUNTRY.name}", "background: #0072B2;"),  # blue, as the apps use for museums and unmarked pins
+    "doubt": (f"Twijfel: welke {COUNTRY.region_word}?", "background: #999999;"),
     # A club that stopped, or may have, is a ghost: a dotted ring with a pale fill, less prominent than the active
     # clubs but clear against the map. The two keys are the `status` values of status.py, and the labels are the apps'
     # Dutch ones ("No longer active" and "May no longer be active" in the Data package's String Catalog), so a reader
@@ -201,33 +171,36 @@ def ghost_note(club):
         return f"{label}."
 
 
-def row(club, source):
-    """`source` is the name of the Level 1 file the club is in; on the Belgian page it decides the region."""
+def row(region, club):
+    """`region` is the region whose file the club is in, or None."""
     i, o = club["idPlus"], club.get("optional", {})
     number = o.get("nlSpecific", {}).get("fotobondNumber")
     ghost = ghost_note(club)
-    doubt = DOUBTS.get(KEY, {}).get(i["nickName"], "")
-    note = " ".join(n for n in (ghost, NOTES.get(KEY, {}).get(i["nickName"], ""), doubt) if n)
-    region_key, region = REGIONS.get(source, ("belgian", ""))
+    notes_key = COUNTRY.key_of(region)
+    doubt = DOUBTS.get(notes_key, {}).get(i["nickName"], "")
+    note = " ".join(n for n in (ghost, NOTES.get(notes_key, {}).get(i["nickName"], ""), doubt) if n)
+    shown = region if SHOWS_REGIONS else None
     return {
-        "name": i["fullName"], "town": i["town"], "region": region if IS_BELGIUM else "",
+        "name": i["fullName"], "town": i["town"],
+        "region": f"{shown.number} {shown.name}".strip() if shown else "",
+        "regionPage": COUNTRY.page_of(shown),
+        "pin": shown.number.lstrip("0") if shown else "",  # what is printed in the pin
         "lat": club["coordinates"]["latitude"], "lon": club["coordinates"]["longitude"],
         "site": o.get("website", ""), "number": number, "remark": remark_nl(club), "note": note, "ghost": ghost,
-        # the first that applies wins: inactive or possiblyInactive, doubt, then a Belgian region, fotobond or other
-        "status": (status(club) if ghost else "doubt" if doubt else region_key if IS_BELGIUM
-                   else "fotobond" if number else "other"),
+        # the first that applies wins: inactive or possiblyInactive, doubt, the region, fotobond or other, plain
+        "status": (status(club) if ghost else "doubt" if doubt else shown.file if shown
+                   else ("fotobond" if number else "other") if COLORED_BY_FOTOBOND else "plain"),
     }
 
 
 # The afdeling's personal members (nickName Persoonlijk<NN>) are listed as one pseudo-club, as in the apps.
 # A rejected club (not in scope, such as an art circle) is left out, as the apps never show it. It is named on stderr,
 # so it doesn't go missing without a word.
-pairs = clubs_with_sources(SOURCE)
-clubs = [club for _, club in pairs]
-for club in clubs:
+club_entries = [(region, club) for region, club in COUNTRY.clubs() if COUNTRY_PAGE or region == REGION]
+for _, club in club_entries:
     if status(club) == "rejected":
         print(f"Note: {club['idPlus']['fullName']} is rejected, so it is not on the page", file=sys.stderr)
-rows = sorted((row(c, source) for source, c in pairs if status(c) != "rejected"),
+rows = sorted((row(region, c) for region, c in club_entries if status(c) != "rejected"),
               key=lambda r: (r["town"].casefold(), r["name"].casefold()))
 # The counts in the intro are of the active clubs, as on the index page; clubs that stopped or may have get a sentence
 # of their own.
@@ -237,10 +210,24 @@ members = sum(1 for r in rows if r["number"] and not r["ghost"])
 
 # A note or doubt whose club isn't in this file would silently go missing, for example after the club moved to another
 # afdeling or got another nickName.
-nick_names = {c["idPlus"]["nickName"] for c in clubs}
-for table in (NOTES, DOUBTS):
-    for nick_name in table.get(KEY, {}).keys() - nick_names:
-        print(f"Warning: {nick_name} has an entry for {KEY} but is not in {SOURCE.name}", file=sys.stderr)
+# The warning says where the club is now, so the entry can be moved at once. That needs a look at every file, which is
+# only done when there is something to warn about.
+def where_now(nick_name):
+    """The NOTES key of the club that has this nickName, in any country, or None."""
+    return next((country.key_of(region) for country in COUNTRIES for region, c in country.clubs()
+                 if c["idPlus"]["nickName"] == nick_name), None)
+
+
+# The keys that a club on this page can have. One that isn't in NOTES or DOUBTS has no entries to check.
+for notes_key in dict.fromkeys(COUNTRY.key_of(r) for r in ([*COUNTRY.regions, None] if COUNTRY_PAGE else [REGION])):
+    nick_names = {c["idPlus"]["nickName"] for region, c in club_entries if COUNTRY.key_of(region) == notes_key}
+    for table_name, table in (("NOTES", NOTES), ("DOUBTS", DOUBTS)):
+        for nick_name in sorted(table.get(notes_key, {}).keys() - nick_names):
+            now = where_now(nick_name)
+            advice = (f"the club is now in {now}: move the entry to {now} in {table_name}" if now
+                      else "no club has that nickName any more: rename or remove the entry")
+            print(f"Warning: {table_name} has an entry for {nick_name} under {notes_key}, but that club is not there; "
+                  f"{advice}", file=sys.stderr)
 
 # Clubs meeting at the same venue, or both pinned to their town centre, have pins a few meters apart, which look like
 # one pin at any zoom. Such a group is drawn as a small ring of pins around its spot, a fixed number of screen pixels
@@ -281,12 +268,19 @@ table_rows = []
 for r in rows:
     # Without a website there was nothing to write a description from, which is the more useful thing to say.
     remark = e(r["remark"]) if r["remark"] else "<i>Geen beschrijving.</i>" if r["site"] else "<i>Geen website.</i>"
+    region_cell = ""
+    if SHOWS_REGIONS:
+        region_cell = (f'<td class="region-link"><a href="../{r["regionPage"]}">{e(r["region"])}</a></td>'
+                       if r["regionPage"] else f"<td>{e(r['region'])}</td>")
+    number_cell = ""
+    if COUNTRY.has_fotobond:
+        number_cell = f'<td class="num">{r["number"]:04d}</td>' if r["number"] else '<td class="num"></td>'
     table_rows.append(f"""<tr>
 <td class="name">{e(r['name'])}</td>
 <td>{e(r['town'])}</td>
-{f"<td>{e(r['region'])}</td>" if IS_BELGIUM else ""}
+{region_cell}
 <td>{site_link(r['site'])}</td>
-{"" if IS_BELGIUM else f'<td class="num">{r["number"]:04d}</td>' if r["number"] else '<td class="num"></td>'}
+{number_cell}
 <td>{remark}</td>
 <td class="note">{e(r['note'])}</td>
 </tr>""")
@@ -298,15 +292,35 @@ entries = {}  # legend label: the status whose dot it shows
 for key, (label, _) in STATUS.items():
     if key in used:
         entries.setdefault(GHOST_LEGEND if key in GHOSTS else label, key)
-legend = "".join(f'<span class="legend"><span class="dot s-{key}"></span>{e(label)}</span>'
+# Where the pins show the region's number, the legend's dot does too.
+pin_texts = {r.file: r.number.lstrip("0") for r in COUNTRY.regions if r.number} if NUMBERED_PINS else {}
+legend = "".join(f'<span class="legend{" ghost-entry" if key in GHOSTS else ""}">'
+                 f'<span class="dot s-{key}{" num" if key in pin_texts else ""}">{pin_texts.get(key, "")}</span>'
+                 f'{e(label)}</span>'
                  for label, key in entries.items())
 status_css = "\n".join(f"  .s-{key} {{ {css} }}" for key, (_, css) in STATUS.items())
-if IS_BELGIUM:
+if not COUNTRY.has_fotobond:
     membership = ""
 elif members:
     membership = f", waarvan {members} lid van de Fotobond"
 else:
     membership = "; geen ervan is lid van de Fotobond"
+map_height = COUNTRY.map_height if COUNTRY_PAGE else 520
+# The path to this page. A page links to the pages above it, and a country's page to those of its regions, but never to
+# a page at its own level: the reader goes from one country or region to the next via the page above them.
+path = '<a href="../index.html">&larr; Alle landen</a>'
+if not COUNTRY_PAGE:
+    path += f' &rsaquo; <a href="../{COUNTRY.page}">{e(COUNTRY.name)}</a>'
+# A country's page has up to three parts, with links to them at the top, since the map is tall and the list long.
+regions = region_section(COUNTRY, club_entries) if COUNTRY_PAGE else ""
+list_heading = "Alle clubs" if COUNTRY_PAGE else "De clubs"
+jumps = " &nbsp;·&nbsp; ".join(
+    ['<a href="#kaart">Kaart</a>']
+    + ([f'<a href="#regions">Per {COUNTRY.region_word}</a>'] if regions else [])
+    + [f'<a href="#list">{list_heading}</a>'])
+jump_line = f'<p class="help">{jumps}</p>\n' if COUNTRY_PAGE else ""
+region_header = f"<th>{COUNTRY.region_word.capitalize()}</th>" if SHOWS_REGIONS else ""
+number_header = "<th>Fotobond-nr.</th>" if COUNTRY.has_fotobond else ""
 if ghosts == 1:
     ghost_text = (" Daarnaast staat er 1 club bij die (mogelijk) niet meer actief is: op de kaart een gestippelde"
                   " cirkel. Klopt dat niet, laat het ons dan weten.")
@@ -331,7 +345,7 @@ page = f"""<!doctype html>
   h1 {{ font-size: 26px; margin: 8px 0; }}
   h2 {{ font-size: 21px; margin: 32px 0 8px; }}
   p {{ max-width: 46em; }}
-  #map {{ height: 520px; border: 1px solid var(--line); border-radius: 6px; margin: 12px 0; }}
+  #map {{ height: {map_height}px; border: 1px solid var(--line); border-radius: 6px; margin: 12px 0; }}
   .legend {{ display: inline-block; margin: 0 18px 6px 0; }}
   .dot {{ display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 6px;
           vertical-align: -1px; border: 1px solid #0006; box-sizing: border-box; }}
@@ -344,29 +358,46 @@ page = f"""<!doctype html>
   td.note {{ color: var(--muted); font-size: 15px; }}
   a {{ color: #0057A0; }}
   td a {{ overflow-wrap: anywhere; }}
-  .pin {{ border-radius: 50%; border: 1px solid #000; opacity: 0.9; box-sizing: border-box; }}
+  .pin {{ border-radius: 50%; border: 1px solid #000; opacity: 0.9; box-sizing: border-box; color: #000;
+         font: 700 10px/16px -apple-system, "Helvetica Neue", Arial, sans-serif; text-align: center; }}
+  .dot.num {{ width: 22px; height: 22px; font: 700 11px/20px -apple-system, "Helvetica Neue", Arial, sans-serif;
+             text-align: center; vertical-align: -5px; }}
+  .hide-notes .note {{ display: none; }}
+  .legend-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 6px 12px; margin: 8px 0; }}
+  /* On a wide screen the six columns are as wide as their names need, so the longest name stays on one line. */
+  @media (min-width: 1100px) {{ .legend-grid {{ grid-template-columns: repeat(6, auto); }} }}
+  .legend-grid .legend {{ display: flex; align-items: center; margin: 0; }}
+  .legend-grid .dot {{ flex: none; }}
+  .legend-grid .ghost-entry {{ grid-column: span 2; white-space: nowrap; }}
+  .legend-grid .dot {{ width: 22px; height: 22px; }}
+  td.region-link {{ white-space: nowrap; }}
+  p.toggle {{ text-align: right; max-width: none; }}
 {status_css}
   .leaflet-popup-content {{ font-size: 15px; }}
   p.help {{ color: var(--muted); font-size: 15px; margin-top: 0; }}
-{FOOTER_CSS}{BANNER_CSS}</style>
+{REGION_TABLE_CSS if regions else ''}{FOOTER_CSS}{BANNER_CSS}</style>
+<noscript><style>.hide-notes .note {{ display: table-cell; }}</style></noscript>
 </head>
 <body>
-<p class="help"><a href="../index.html">&larr; Overzicht per afdeling</a> &nbsp;·&nbsp; <a href="../clubs.html">Alle clubs, met onderwerpen</a></p>
+<p class="help">{path}</p>
 <h1>{e(HEADING)}</h1>
-<p>De {active} actieve clubs zoals ze nu in Photo Club Hub staan{membership}.{ghost_text} Ga met de muis over een markering (of tik erop) voor de naam en de korte beschrijving van de club. Een klik op een markering laat ook de website zien.</p>
-<div>{legend}</div>
+{jump_line}<p>De {active} actieve clubs zoals ze nu in Photo Club Hub staan{membership}.{ghost_text} Ga met de muis over een markering (of tik erop) voor de naam en de bijzonderheden van de club. Een klik op een markering laat ook de website zien.</p>
+<div id="kaart" class="{"legend-grid" if NUMBERED_PINS else ""}">{legend}</div>
 <div id="map"></div>
 <p class="help"><b>De kaart bedienen:</b> sleep met de muis om de kaart te verschuiven, en zoom in en uit met het scrollwiel of met de knoppen + en - linksboven. Met een trackpad gaat het met twee vingers. Of klik eerst op de kaart: dan verschuiven de pijltjestoetsen de kaart, en zoomen de toetsen + en - in en uit.</p>
 
-<h2>De clubs</h2>
-<p>Naam en plaats zijn het belangrijkst om te controleren: samen bepalen ze welke club het is. Markering, beschrijving en website kunnen altijd nog veranderen.</p>
-<div class="scroll"><table>
-<tr><th>Club</th><th>Plaats</th>{"<th>Regio</th>" if IS_BELGIUM else ""}<th>Website</th>{"" if IS_BELGIUM else "<th>Fotobond-nr.</th>"}<th>Beschrijving</th><th>Opmerking</th></tr>
+{regions}<h2 id="list">{list_heading}</h2>
+<p>Naam en plaats zijn het belangrijkst om te controleren: samen bepalen ze welke club het is. Markering, bijzonderheden en website kunnen altijd nog veranderen.</p>
+<p class="help">Onze aantekeningen bij clubs staan in de kolom Opmerking. Die is standaard verborgen; <a href="#toggle">zet hem onderaan de pagina aan</a>.</p>
+<div class="scroll hide-notes" id="table-wrap"><table>
+<tr><th>Club</th><th>Plaats</th>{region_header}<th>Website</th>{number_header}<th>Bijzonderheden</th><th class="note">Opmerking</th></tr>
 {''.join(table_rows)}
 </table></div>
+<p class="help toggle" id="toggle"><label><input type="checkbox" id="show-notes"> Toon de Opmerkingen kolom</label></p>
 
 <script>
 const clubs = {json.dumps(rows, ensure_ascii=False)};
+const showMembership = {'true' if MEMBERSHIP_IN_POPUPS else 'false'};
 const map = L.map('map');
 L.tileLayer('https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png', {{
   maxZoom: 18, attribution: '&copy; OpenStreetMap-bijdragers'
@@ -375,19 +406,26 @@ const esc = s => s.replace(/[&<>"]/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;',
 const bounds = [];
 for (const c of clubs) {{
   const icon = L.divIcon({{
-    className: 'pin s-' + c.status, html: '', iconSize: [18, 18],
+    className: 'pin s-' + c.status, html: c.pin, iconSize: [18, 18],
     iconAnchor: [9 - c.dx, 9 - c.dy], tooltipAnchor: [c.dx, c.dy - 9], popupAnchor: [c.dx, c.dy - 9]
   }});
   // A ghost (a club that stopped or may have) lies under the other pins, so it never hides an active club.
   const m = L.marker([c.lat, c.lon], {{icon, keyboard: false, zIndexOffset: c.ghost ? -1000 : 0}}).addTo(map);
   const desc = (c.remark ? esc(c.remark) : c.site ? '<i>Geen beschrijving.</i>' : '<i>Geen website.</i>')
     + (c.ghost ? '<br><i>' + esc(c.ghost) + '</i>' : '');
-  m.bindTooltip('<b>' + esc(c.name) + '</b>, ' + esc(c.town) + '<br>' + desc, {{maxWidth: 280, direction: 'top'}});
+  const member = showMembership ? '<br><i>' + (c.number ? 'Lid van Fotobond' : 'Geen lid van Fotobond') + '</i>' : '';
+  m.bindTooltip('<b>' + esc(c.name) + '</b>, ' + esc(c.town) + member + '<br>' + desc, {{maxWidth: 280, direction: 'top'}});
   const site = c.site ? '<br><a href="' + esc(c.site) + '" target="_blank" rel="noopener">' + esc(c.site.replace(/^https?:\\/\\/(www\\.)?/, '').replace(/\\/$/, '')) + '</a>' : '';
-  m.bindPopup('<b>' + esc(c.name) + '</b><br>' + esc(c.town) + site + '<br><br>' + desc);
+  m.bindPopup('<b>' + esc(c.name) + '</b><br>' + esc(c.town) + member + site + '<br><br>' + desc);
   bounds.push([c.lat, c.lon]);
 }}
 map.fitBounds(bounds, {{padding: [30, 30]}});
+// The Opmerking column is hidden until the reader switches it on. A browser may restore the checkbox after a reload,
+// so the column follows the checkbox rather than assuming it is off.
+const showNotes = document.getElementById('show-notes');
+const syncNotes = () => document.getElementById('table-wrap').classList.toggle('hide-notes', !showNotes.checked);
+showNotes.addEventListener('change', syncNotes);
+syncNotes();
 </script>
 {footer_html()}{BANNER_HTML}</body>
 </html>

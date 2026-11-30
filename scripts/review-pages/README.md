@@ -1,7 +1,8 @@
-# Review pages for Fotobond afdelingen
+# Review pages for photo clubs, per country and per Fotobond afdeling
 
 Three Python scripts that build the web pages on which the contact person of a Fotobond afdeling checks the clubs of
-that afdeling (Data#68, Data#77). For now, the same scripts also build one page for the Belgian clubs.
+that afdeling (Data#68, Data#77). The same scripts also build one page per country, now for the Netherlands and
+Belgium.
 Each page is a single HTML file, written into `~/Desktop/review/`. That folder has the same layout and file names as
 `fcdegender.nl/hub/review/` on the website, so the whole folder can be uploaded over FTP in one go.
 
@@ -12,23 +13,25 @@ time.
 | Script | Usage (from this folder) | Writes |
 |---|---|---|
 | `review-page.py` | `python3 review-page.py <NN>`, e.g. `06` | `afd<NN>/afdeling<NN>.html`: map and table of the clubs of afdeling `<NN>` |
-| `review-page.py` | `python3 review-page.py BE` | `belgie/belgie.html`: map and table of the Belgian clubs |
-| `index-page.py` | `python3 index-page.py` | `index.html`: the overview, with links to all 17 map pages (16 afdelingen and Belgium) and to `clubs.html`, the number of clubs per afdeling and how many of them are Fotobond clubs, and a bar chart with one bar per afdeling |
+| `review-page.py` | `python3 review-page.py <code>`, e.g. `NL` or `BE` | the country's page, e.g. `nederland/nederland.html` or `belgie/belgie.html`: a map colored by region, a table of the regions, and a list of all clubs of that country |
+| `index-page.py` | `python3 index-page.py` | `index.html`: one row per country, with its number of clubs and a link to its page, and a link to `clubs.html` |
 | `remarks-page.py` | `python3 remarks-page.py` | `clubs.html`: all active clubs in one list with their description, each tagged with topics that the reader can filter on |
 
 The file names in the last column are inside `~/Desktop/review/` on the Mac, and inside `fcdegender.nl/hub/review/`
-online. Run `index-page.py` last: its "Kaart bijgewerkt" (map updated) column shows the date each page was last
-written.
+online. Run `index-page.py` last: its "Kaart bijgewerkt" (map updated) column shows the date each country's page was
+last written.
 
-Four more files are helpers that the three scripts share; they are not run on their own.
-`status.py` decides whether a club is still active (see "Inactive and rejected clubs"), `level1_clubs.py` reads a club
-list together with the lists it includes (see "Data source"), and `banner.py` and `footer.py` hold the banner and the
-footer at the bottom of every page (see their own sections).
+Six more files are helpers that the three scripts share; they are not run on their own.
+`countries.py` lists the countries and their regions (see "Countries and regions"), `region_table.py` makes the table
+of regions on a country's page (see "A country's page"), `status.py` decides whether a club is still active (see
+"Inactive and rejected clubs"), `level1_clubs.py` reads a club list together with the lists it includes (see "Data
+source"), and `banner.py` and `footer.py` hold the banner and the footer at the bottom of every page (see their own
+sections).
 
 ## Data source
 
-The scripts read the same Level 1 files that the apps load: `clubsNL<NN>.level1.json` for each afdeling and
-`clubsBE.level1.json` for Belgium. They don't use Level 2 files.
+The scripts read the same Level 1 files that the apps load: for each country `clubs<code>.level1.json`, with the files
+it includes. They don't use Level 2 files.
 
 The scripts read the files from the copy of the iOS repo on this Mac
 (`~/Developer/Xcode projects/SwiftUI/Photo Club Hub/JSON/`), as they are on disk, including any changes not yet
@@ -36,43 +39,89 @@ committed. Before a page goes online, that copy should match GitHub `main`, whic
 The paths deliberately follow one person's folder layout: these are personal tools, not part of building the apps.
 
 A club list can name other club lists in `level1URLIncludes`. The apps then load those lists as well, and so do the
-scripts: `clubsBE.level1.json` includes one file per Belgian province and one for Brussels (`clubsBE-Antwerpen`,
-`clubsBE-OostVlaanderen`, `clubsBE-WestVlaanderen`, `clubsBE-Limburg`, `clubsBE-VlaamsBrabant`, `clubsBE-Brussel`), so
-the Belgian page and its counts cover the clubs of all of them. `level1_clubs.py` also tells the Belgian page which
-file each club came from. It looks for each included file by its name in the same folder on the Mac, rather
-than downloading it from GitHub, so the pages show the local copy throughout. If an included file isn't there, the
-script stops with a message, rather than build a page that quietly lacks that file's clubs.
+scripts: `clubsNL` includes one file per afdeling, and `clubsBE` one file per Belgian province and one for Brussels.
+`level1_clubs.py` also tells which file each club came from, which decides its region. It looks for each included file
+by its name in the same folder on the Mac, rather than downloading it from GitHub, so the pages show the local copy
+throughout. If an included file isn't there, the script stops with a message, rather than build a page that quietly
+lacks that file's clubs.
+
+## Countries and regions
+
+`COUNTRIES` in `countries.py` holds everything that differs per country: its code, its names in Dutch, the folder of
+its page, its regions and which of them had a review round (`reviewed`), whether its clubs can be Fotobond members,
+and the height of its map. Apart from the
+keys of `NOTES` and `DOUBTS`, the scripts contain no country names or codes. They only ask what a country has, so
+adding one takes no change to them.
+
+A region is one Level 1 file with a name and a color. A region with a number, such as an afdeling, also has a page of
+its own, which shows the Fotobond members and the other clubs in two colors. (There is no afdeling 13.)
+A region without a number, such as a Belgian province, exists only on its country's page.
+
+To add a country:
+
+1. Add an entry to `COUNTRIES`, with its regions in the order in which the legend should show them. A country without
+   regions is fine too: its pins are all blue, and its table has no region column.
+2. Add its code to the command in "Publishing the whole set", as well as the numbers of its regions, if they have any.
+   Numbers and codes are the keys of the pages and of `NOTES`, so they must be unique across all countries.
+   `countries.py` stops with a message if they are not.
+
+Every script starts by printing a warning for a `clubs*.level1.json` file that is not in `countries.py`, and for a
+region's file that its country's own file doesn't include. So a forgotten country or region doesn't go missing
+without a word. A club in such a file, or in the country's own file, has no region: it gets the plain blue, and an
+empty region column.
+
+The text of `clubs.html` that lists the countries is put together from `countries.py`. All texts are Dutch, whatever
+the country.
 
 ## The pages
 
-`AFDELINGEN` in `review-page.py` lists all 16 afdelingen (there is no afdeling 13), each with its number and its name
-as the Fotobond writes it. `BELGIUM` holds the folder and file name of the Belgian page.
-`index-page.py` reads both from `review-page.py`, so they are written down in only one place.
+The pages form a tree: `index.html` ("Fotoclubs per land", photo clubs per country) links to one page per country, and
+a country's page links to the pages of its regions, if they have one. Now only the afdelingen do.
 
-Belgium has no afdelingen (not in Photo Club Hub, at least not yet), so its page is named after the country.
-Belgian clubs can't be Fotobond members, so the page has no Fotobond colors, column or count. Instead, a club's color
-and its "Regio" column show the province (or Brussels) whose file it is in. `REGIONS` in `review-page.py` links each
-file to its region; add a line there when a Belgian file is added. A club in `clubsBE` itself, or in a file missing
-from `REGIONS`, gets the plain Belgian blue and an empty "Regio".
+- A page links to the pages above it ("← Alle landen › Nederland" at the top) and to the pages directly below it, but
+  never to a page at its own level: from one afdeling to another, the reader goes via the country's page.
+- `clubs.html` is at the level of the country pages, so only `index.html` links to it.
 
 A page can have notes and doubts about some of its clubs. They are kept in two lists in `review-page.py`, `NOTES` and
-`DOUBTS`. Both are grouped first by page (the afdeling number, or `BE`), then by the club's `nickName`.
+`DOUBTS`. Both are grouped first by the afdeling number (or by country code, for a club without one), then by the
+club's `nickName`.
 
-- `NOTES` fills the "Opmerking" (note) column: why a name or town was chosen, for instance. These notes are not in the
-  JSON and not shown in the apps.
+- `NOTES` fills the "Opmerking" (note) column, which every map page hides until the reader ticks "Toon de Opmerkingen
+  kolom" below the table: why a name or town was chosen, for instance. These notes are not in the JSON and not shown
+  in the apps.
 - `DOUBTS` lists clubs whose afdeling is uncertain. They get a grey marker, and the question goes into the "Opmerking"
   column. The list is empty when nothing is in doubt.
 - When a club moves to another afdeling or gets another `nickName`, move or rename its entries too, or they quietly
-  disappear from the page. `review-page.py` prints a warning for every entry whose club is not in the page's file.
+  disappear from the page. `review-page.py` prints a warning for every entry whose club is not there.
 
 The map markers use colors from the Okabe-Ito palette, which people with color blindness can tell apart: green for a
 Fotobond club, orange for another club, grey for a club whose afdeling is in doubt. On the Belgian page each region
 has its own color, listed in the legend from west to east: green West-Vlaanderen, sky blue Oost-Vlaanderen,
-vermillion Brussel, reddish purple Vlaams-Brabant, blue Antwerpen, yellow Limburg. That order is fixed in `STATUS`,
+vermillion Brussel, reddish purple Vlaams-Brabant, blue Antwerpen, yellow Limburg. That order is the one in `countries.py`,
 because it describes Belgium, not the clubs. Orange is not used there, since it means "not a Fotobond member" on the
 Dutch pages; green is, because six colors are needed and the Belgian page has no Fotobond legend.
 A club that stopped, or may have, is a dotted ring instead (see "Inactive and rejected clubs").
 The legend above the map shows only the kinds of marker that occur on that page.
+
+## A country's page
+
+A country's page has three parts, with links to them at the top: the map, the table of regions ("Per afdeling" or "Per
+regio") and the list of all its clubs. A country without regions has no table.
+
+- The table has one row per region, linked to the region's page if it has one, with its number of active clubs.
+  A row "Zonder afdeling" or "Zonder regio" (without one) appears only when there are such clubs, so that the rows
+  add up to the total.
+- For a Fotobond country, the table also shows how many clubs are Fotobond clubs, and above it is a bar chart with one
+  bar per region. The notes below the table explain the numbers; they name the afdelingen in `reviewed`.
+- The table has no column with the date of each region's page, because it would be out of date as soon as that page is
+  rebuilt without the country's. The date is in the footer of every page.
+- On the map and in the list, a club's color and its "Afdeling" or "Regio" column are its region's. On the Dutch page
+  that also shows where the data puts a club in the wrong afdeling: its pin has a different color than its neighbours.
+- Okabe-Ito has only 8 colors, so the 16 colors of the afdelingen are from a larger palette. Color alone isn't enough
+  to tell them apart, especially with color blindness, so the afdeling's number is printed inside every pin and legend
+  dot. The pop-ups say whether a club is a Fotobond member, since the colors don't.
+- The "Opmerking" column takes each club's note from `NOTES` and `DOUBTS` under the club's own afdeling or country.
+- There is no clustering: clubs less than 50 m apart are spread in a small ring, as on the other pages.
 
 ## Banner
 
@@ -101,7 +150,7 @@ part of the Fotoclub Hub network and was generated on ...)
   builds the same text in plain Python, so the result doesn't depend on the Mac's language settings.
   When the website's wording or date format changes, please change `footer.py` too.
 - Unlike the banner, the footer is printed: on paper, the date matters most.
-- The "Kaart bijgewerkt" column of `index.html` shows the date each page's file was last changed on the Mac. Every page
+- The "Kaart bijgewerkt" column of `index.html` shows the date each country page's file was last changed on the Mac. Every page
   is written straight into `~/Desktop/review/`, where `index-page.py` looks, so that is the date in the page's footer.
 
 ## Inactive and rejected clubs
@@ -133,9 +182,28 @@ the old keys `isFormerClub` and `isFormerMuseum` that `status` replaced. Each wa
   the JSON is public on GitHub. Data#91 meant the logbook for maintainers (in editing software, and possibly in the
   HTML app), and its entries are working notes in English. To tell a contact in Dutch why we doubt a club still
   exists, add a sentence to that club's `NOTES` entry (the "Opmerking" column). Don't put it in the club's remark (the
-  "Beschrijving" (description) column, which the apps show too): the remark describes the club itself.
+  "Bijzonderheden" (particulars) column, which the apps show too): the remark describes the club itself.
 - No page links to the addresses in `badWebsites`, the web addresses that a club list blocks on purpose: the scripts
   only read `website`.
+
+## Publishing the whole set
+
+To rebuild everything before uploading `~/Desktop/review/` to `fcdegender.nl/hub/review/`, first check that the JSON
+folder matches GitHub `main` (see "Data source"). Then run, from this folder, in this order:
+
+```bash
+for k in 01 02 03 04 05 06 07 08 09 10 11 12 14 15 16 17 NL BE; do python3 review-page.py $k; done
+python3 remarks-page.py
+python3 index-page.py
+```
+
+- `index-page.py` goes last: its "Kaart bijgewerkt" column shows when each country's page was written, and its counts
+  come from the same data.
+- Read the output for lines that start with "Warning:", for instance a `NOTES` entry whose club moved to another
+  afdeling (the warning says where the club is now). Fix those before uploading.
+- A page that you don't rebuild keeps its old file in the folder, with the old date in its footer.
+  After a change to the shared page layout, rebuild all of them.
+- Upload the folder as a whole; its layout and file names are the website's.
 
 ## Cautions
 
@@ -147,4 +215,4 @@ the old keys `isFormerClub` and `isFormerMuseum` that `status` replaced. Each wa
 - Where the JSON lists an afdeling's personal members (Fotobond members who belong to no club; now in 03 and 16), they
   appear as one pseudo-club, as in the apps. It has a Fotobond number, so the afdeling's count of Fotobond clubs can be
   one higher than the Fotobond's own list of clubs.
-- Regenerate `index.html` and `clubs.html` after any change to the data or to a page.
+- Regenerate `index.html`, `clubs.html` and the country's page after any change to the data or to a page.
