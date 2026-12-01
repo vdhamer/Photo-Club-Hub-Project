@@ -10,6 +10,7 @@ A country's clubs come from clubs<code>.level1.json and the files it includes, a
 files. A club that is in the country's own file, or in a file not listed here, has no region.
 """
 
+import posixpath
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,9 +27,15 @@ class Region:
     file: str  # the Level 1 file with its clubs, without .level1.json
     name: str
     color: str  # of its pins on the country's page
-    # An afdeling's number. It is also the key of the region's own page and notes, so a region without a number has no
-    # page of its own. Numbers must be unique across all countries.
+    # An afdeling's number. It is also the key of the region's page and notes, and is printed in its pins on the
+    # country's page. Numbers must be unique across all countries.
     number: str = ""
+    folder: str = ""  # folder of its page, inside the country's, for a region without a number
+
+    @property
+    def key(self):
+        """The key to pass to review-page.py for the region's page: its number, or else e.g. "BE-Antwerpen"."""
+        return self.number or self.file.removeprefix("clubs")
 
 
 @dataclass(frozen=True)
@@ -36,10 +43,11 @@ class Country:
     code: str
     name: str  # the name, the adjective and the region words are Dutch, because the readers are
     adjective: str  # in the form used before a plural, e.g. "Nederlandse clubs"
-    folder: str  # folder and file name of the country's page
+    folder: str  # folder of the country's page, and of its regions' folders
     regions: tuple = ()  # in the order of the legend and the index
     region_words: tuple = ("regio", "regio's")  # singular and plural
-    region_page: str = ""  # path of a region's page, with {} for its number; only for regions with a number
+    # The folder of the page of a region with a number, inside the country's, with {} for the number.
+    region_folder: str = ""
     has_fotobond: bool = False  # whether its clubs can be a member of the Fotobond
     # The numbers of the regions that had a full search and a review round with their contact. Fotobond clubs come from
     # the roster, so they are complete everywhere; other clubs are only as complete as the search was, so these regions
@@ -49,7 +57,7 @@ class Country:
 
     @property
     def page(self):
-        return f"{self.folder}/{self.folder}.html"
+        return f"{self.folder}/index.html"
 
     @property
     def region_word(self):
@@ -61,7 +69,10 @@ class Country:
 
     def page_of(self, region):
         """The path of the region's own page, or "" if it has none."""
-        return self.region_page.format(region.number) if region and region.number else ""
+        if region is None:
+            return ""
+        folder = self.region_folder.format(region.number) if region.number else region.folder
+        return f"{self.folder}/{folder}/index.html" if folder else ""
 
     def key_of(self, region):
         """The key that a region's clubs have in NOTES and DOUBTS: its number, or else the country's code."""
@@ -85,7 +96,7 @@ COUNTRIES = (
     # readers with color blindness.
     Country(
         code="NL", name="Nederland", adjective="Nederlandse", folder="nederland", has_fotobond=True, map_height=860,
-        region_words=("afdeling", "afdelingen"), region_page="afd{0}/afdeling{0}.html",
+        region_words=("afdeling", "afdelingen"), region_folder="afd{}",
         reviewed=("03", "06", "15", "16"),
         regions=(
             Region("clubsNL01", "Groningen", "#e6194b", "01"),
@@ -113,20 +124,26 @@ COUNTRIES = (
     Country(
         code="BE", name="België", adjective="Belgische", folder="belgie",
         regions=(
-            Region("clubsBE-WestVlaanderen", "West-Vlaanderen", "#009E73"),
-            Region("clubsBE-OostVlaanderen", "Oost-Vlaanderen", "#56B4E9"),
-            Region("clubsBE-Brussel", "Brussel", "#D55E00"),
-            Region("clubsBE-VlaamsBrabant", "Vlaams-Brabant", "#CC79A7"),
-            Region("clubsBE-Antwerpen", "Antwerpen", "#0072B2"),
-            Region("clubsBE-Limburg", "Limburg", "#F0E442"),
+            Region("clubsBE-WestVlaanderen", "West-Vlaanderen", "#009E73", folder="west-vlaanderen"),
+            Region("clubsBE-OostVlaanderen", "Oost-Vlaanderen", "#56B4E9", folder="oost-vlaanderen"),
+            Region("clubsBE-Brussel", "Brussel", "#D55E00", folder="brussel"),
+            Region("clubsBE-VlaamsBrabant", "Vlaams-Brabant", "#CC79A7", folder="vlaams-brabant"),
+            Region("clubsBE-Antwerpen", "Antwerpen", "#0072B2", folder="antwerpen"),
+            Region("clubsBE-Limburg", "Limburg", "#F0E442", folder="limburg"),
         )),
 )
 
 # The map pages: the key to pass to review-page.py, with the page's country, and its region if the page is a region's.
-_pages = [(r.number, c, r) for c in COUNTRIES for r in c.numbered_regions] + [(c.code, c, None) for c in COUNTRIES]
+_pages = [(r.key, c, r) for c in COUNTRIES for r in c.regions if c.page_of(r)] + [(c.code, c, None) for c in COUNTRIES]
 PAGES = {key: (country, region) for key, country, region in _pages}
 if len(PAGES) != len(_pages):  # a page would overwrite another one, and notes would land on the wrong clubs
     sys.exit("countries.py: two pages have the same key; region numbers and country codes must be unique")
+
+
+def link(from_page, to_page):
+    """The address of `to_page` in a link on `from_page`, both as paths from the top of the site. It is relative, and
+    keeps the index.html, so it also works on pages opened from ~/Desktop/review before they are uploaded."""
+    return posixpath.relpath(to_page, posixpath.dirname(from_page))
 
 
 def counts(clubs):

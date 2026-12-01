@@ -10,7 +10,7 @@ the country's. The date is in the footer of every page.
 
 import html
 
-from countries import counts, join
+from countries import counts, join, link
 
 e = html.escape
 
@@ -92,7 +92,7 @@ def region_section(country, clubs):
     for region in country.regions:
         fb, n = counts(c for r, c in clubs if r == region)
         path = country.page_of(region)
-        name = f'<a href="../{path}">{e(region.name)}</a>' if path else e(region.name)
+        name = f'<a href="{link(country.page, path)}">{e(region.name)}</a>' if path else e(region.name)
         rows.append(row(region.number, name, fb, n))
         if region.number:
             bars.append((region.number, region.name, fb, n))

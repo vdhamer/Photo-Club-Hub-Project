@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # Created by Claude Code (guided by Peter van den Hamer) on 19/10/2026.
 
-"""Build a review page (map + table) of the clubs of one Fotobond afdeling, for the afdeling's contact (Data#68), or
-of a whole country.
+"""Build a review page (map + table) of the clubs of one region, such as a Fotobond afdeling, for the region's contact
+(Data#68), or of a whole country.
 
-Usage: python3 review-page.py <key>      a region's number, e.g. 06, or a country code, e.g. NL or BE
+Usage: python3 review-page.py <key>      a region, e.g. 06 or BE-Antwerpen, or a country code, e.g. NL or BE
 The keys, and everything else that differs per country, come from countries.py.
 Reads the Level 1 files of that region or country from the iOS repo's working tree, which should match what is live on
 GitHub main, so the page shows what the reader sees in the apps.
 Writes one self-contained HTML file into ~/Desktop/review, which mirrors fcdegender.nl/hub/review, at the same path
-as online, e.g. afd06/afdeling06.html or belgie/belgie.html.
+as online, e.g. nederland/afd06/index.html or belgie/index.html.
 The texts on the page are Dutch, because the reader is Dutch.
 
 Generalized from review-page-03.py, which also compared a search draft against the file. Here the review comes
@@ -25,7 +25,7 @@ import sys
 from banner import BANNER_CSS, BANNER_HTML
 from footer import FOOTER_CSS, footer_html
 from status import status, status_entry
-from countries import COUNTRIES, PAGES, SITE, warn_about_missing_clubs
+from countries import COUNTRIES, PAGES, SITE, link, warn_about_missing_clubs
 from region_table import REGION_TABLE_CSS, region_section
 
 if len(sys.argv) != 2 or sys.argv[1] not in PAGES:
@@ -38,11 +38,14 @@ COUNTRY_PAGE = REGION is None
 PAGE = COUNTRY.page if COUNTRY_PAGE else COUNTRY.page_of(REGION)
 OUTPUT = SITE / PAGE
 HEADING = ("Fotoclubs in " + (COUNTRY.name if COUNTRY_PAGE
-                              else f"{COUNTRY.region_word} {REGION.number}, {REGION.name}"))
+                              else f"{COUNTRY.region_word} {REGION.number}, {REGION.name}" if REGION.number
+                              else REGION.name))
 # What a page of this kind has, so the code below never asks which country it is:
 SHOWS_REGIONS = COUNTRY_PAGE and bool(COUNTRY.regions)  # a color per region and a column with its name
 NUMBERED_PINS = COUNTRY_PAGE and bool(COUNTRY.numbered_regions)  # the region's number in pins and legend
 COLORED_BY_FOTOBOND = not COUNTRY_PAGE and COUNTRY.has_fotobond
+# The region's page has the color that its pins have on the country's page, unless its colors mean Fotobond or not.
+COLORED_AS_REGION = not COUNTRY_PAGE and not COUNTRY.has_fotobond
 # On a Fotobond country's page the colors are the regions', so the pop-ups say who is a member.
 MEMBERSHIP_IN_POPUPS = COUNTRY_PAGE and COUNTRY.has_fotobond
 
@@ -119,7 +122,9 @@ NOTES = {
 # afdeling only decides which file holds them.
 DOUBTS = {}
 
-GHOST_CSS = "background: rgba(255, 255, 255, 0.75); border: 3px dotted #000;"
+# The line height centers the number in the 18 px map pin: its 3 px border leaves 12 px, where .pin's own line height
+# of 16 px fits the 1 px border of the other pins.
+GHOST_CSS = "background: rgba(255, 255, 255, 0.75); border: 3px dotted #000; line-height: 12px;"
 
 # key: (label, CSS for the map pin and the legend dot); colors from the Okabe-Ito palette, safe for color blindness,
 # except where a country's regions need more colors than it has (see countries.py).
@@ -132,6 +137,8 @@ if COLORED_BY_FOTOBOND:
 if SHOWS_REGIONS:
     for r in COUNTRY.regions:
         STATUS[r.file] = (r.name, f"background: {r.color};" + (f" color: {text_color(r.color)};" if r.number else ""))
+if COLORED_AS_REGION:
+    STATUS[REGION.file] = (f"Club in {REGION.name}", f"background: {REGION.color};")
 STATUS |= {
     "plain": (f"Club in {COUNTRY.name}", "background: #0072B2;"),  # blue, as the apps use for museums and unmarked pins
     "doubt": (f"Twijfel: welke {COUNTRY.region_word}?", "background: #999999;"),
@@ -189,6 +196,7 @@ def row(region, club):
         "site": o.get("website", ""), "number": number, "remark": remark_nl(club), "note": note, "ghost": ghost,
         # the first that applies wins: inactive or possiblyInactive, doubt, the region, fotobond or other, plain
         "status": (status(club) if ghost else "doubt" if doubt else shown.file if shown
+                   else region.file if COLORED_AS_REGION
                    else ("fotobond" if number else "other") if COLORED_BY_FOTOBOND else "plain"),
     }
 
@@ -219,8 +227,10 @@ def where_now(nick_name):
 
 
 # The keys that a club on this page can have. One that isn't in NOTES or DOUBTS has no entries to check.
+# The clubs compared are all those of the country that share the key, not only this page's: regions without a number
+# share their country's.
 for notes_key in dict.fromkeys(COUNTRY.key_of(r) for r in ([*COUNTRY.regions, None] if COUNTRY_PAGE else [REGION])):
-    nick_names = {c["idPlus"]["nickName"] for region, c in club_entries if COUNTRY.key_of(region) == notes_key}
+    nick_names = {c["idPlus"]["nickName"] for region, c in COUNTRY.clubs() if COUNTRY.key_of(region) == notes_key}
     for table_name, table in (("NOTES", NOTES), ("DOUBTS", DOUBTS)):
         for nick_name in sorted(table.get(notes_key, {}).keys() - nick_names):
             now = where_now(nick_name)
@@ -270,7 +280,7 @@ for r in rows:
     remark = e(r["remark"]) if r["remark"] else "<i>Geen beschrijving.</i>" if r["site"] else "<i>Geen website.</i>"
     region_cell = ""
     if SHOWS_REGIONS:
-        region_cell = (f'<td class="region-link"><a href="../{r["regionPage"]}">{e(r["region"])}</a></td>'
+        region_cell = (f'<td class="region-link"><a href="{link(PAGE, r["regionPage"])}">{e(r["region"])}</a></td>'
                        if r["regionPage"] else f"<td>{e(r['region'])}</td>")
     number_cell = ""
     if COUNTRY.has_fotobond:
@@ -294,10 +304,18 @@ for key, (label, _) in STATUS.items():
         entries.setdefault(GHOST_LEGEND if key in GHOSTS else label, key)
 # Where the pins show the region's number, the legend's dot does too.
 pin_texts = {r.file: r.number.lstrip("0") for r in COUNTRY.regions if r.number} if NUMBERED_PINS else {}
-legend = "".join(f'<span class="legend{" ghost-entry" if key in GHOSTS else ""}">'
-                 f'<span class="dot s-{key}{" num" if key in pin_texts else ""}">{pin_texts.get(key, "")}</span>'
-                 f'{e(label)}</span>'
-                 for label, key in entries.items())
+# On a country's page, a region's entry links to the region's page, if it has one. Other entries are plain text.
+legend_pages = {r.file: COUNTRY.page_of(r) for r in COUNTRY.regions if COUNTRY.page_of(r)} if SHOWS_REGIONS else {}
+
+
+def legend_entry(key, label):
+    dot = f'<span class="dot s-{key}{" num" if key in pin_texts else ""}">{pin_texts.get(key, "")}</span>'
+    text = (f'<a href="{link(PAGE, legend_pages[key])}">{dot}<span class="label">{e(label)}</span></a>'
+            if key in legend_pages else dot + e(label))
+    return f'<span class="legend{" ghost-entry" if key in GHOSTS else ""}">{text}</span>'
+
+
+legend = "".join(legend_entry(key, label) for label, key in entries.items())
 status_css = "\n".join(f"  .s-{key} {{ {css} }}" for key, (_, css) in STATUS.items())
 if not COUNTRY.has_fotobond:
     membership = ""
@@ -308,9 +326,9 @@ else:
 map_height = COUNTRY.map_height if COUNTRY_PAGE else 520
 # The path to this page. A page links to the pages above it, and a country's page to those of its regions, but never to
 # a page at its own level: the reader goes from one country or region to the next via the page above them.
-path = '<a href="../index.html">&larr; Alle landen</a>'
+path = f'<a href="{link(PAGE, "index.html")}">&larr; Alle landen</a>'
 if not COUNTRY_PAGE:
-    path += f' &rsaquo; <a href="../{COUNTRY.page}">{e(COUNTRY.name)}</a>'
+    path += f' &rsaquo; <a href="{link(PAGE, COUNTRY.page)}">{e(COUNTRY.name)}</a>'
 # A country's page has up to three parts, with links to them at the top, since the map is tall and the list long.
 regions = region_section(COUNTRY, club_entries) if COUNTRY_PAGE else ""
 list_heading = f"Alle {COUNTRY.adjective} clubs" if COUNTRY_PAGE else "De clubs"
@@ -366,7 +384,10 @@ page = f"""<!doctype html>
   .legend-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 6px 12px; margin: 8px 0; }}
   /* On a wide screen the six columns are as wide as their names need, so the longest name stays on one line. */
   @media (min-width: 1100px) {{ .legend-grid {{ grid-template-columns: repeat(6, auto); }} }}
-  .legend-grid .legend {{ display: flex; align-items: center; margin: 0; }}
+  .legend-grid .legend, .legend-grid .legend a {{ display: flex; align-items: center; margin: 0; }}
+  /* Only the label is underlined, not the number in the dot. */
+  .legend a {{ text-decoration: none; }}
+  .legend .label {{ text-decoration: underline; }}
   .legend-grid .dot {{ flex: none; }}
   .legend-grid .ghost-entry {{ grid-column: span 2; white-space: nowrap; }}
   .legend-grid .dot {{ width: 22px; height: 22px; }}

@@ -1,8 +1,8 @@
-# Review pages for photo clubs, per country and per Fotobond afdeling
+# Review pages for photo clubs, per country and per region
 
 Three Python scripts that build the web pages on which the contact person of a Fotobond afdeling checks the clubs of
-that afdeling (Data#68, Data#77). The same scripts also build one page per country, now for the Netherlands and
-Belgium.
+that afdeling (Data#68, Data#77). The same scripts also build one page per Belgian region, and one per country, now for the
+Netherlands and Belgium.
 Each page is a single HTML file, written into `~/Desktop/review/`. That folder has the same layout and file names as
 `fcdegender.nl/hub/review/` on the website, so the whole folder can be uploaded over FTP in one go.
 
@@ -12,8 +12,9 @@ time.
 
 | Script | Usage (from this folder) | Writes |
 |---|---|---|
-| `review-page.py` | `python3 review-page.py <NN>`, e.g. `06` | `afd<NN>/afdeling<NN>.html`: map and table of the clubs of afdeling `<NN>` |
-| `review-page.py` | `python3 review-page.py <code>`, e.g. `NL` or `BE` | the country's page, e.g. `nederland/nederland.html` or `belgie/belgie.html`: a map colored by region, a table of the regions, and a list of all clubs of that country |
+| `review-page.py` | `python3 review-page.py <NN>`, e.g. `06` | `nederland/afd<NN>/index.html`: map and table of the clubs of afdeling `<NN>` |
+| `review-page.py` | `python3 review-page.py <key>`, e.g. `BE-Antwerpen` | `belgie/antwerpen/index.html`: the same for a region without a number; the key is its file name without `clubs` |
+| `review-page.py` | `python3 review-page.py <code>`, e.g. `NL` or `BE` | the country's page, e.g. `nederland/index.html` or `belgie/index.html`: a map colored by region, a table of the regions, and a list of all clubs of that country |
 | `index-page.py` | `python3 index-page.py` | `index.html`: one row per country, with its number of clubs and a link to its page, and a link to `clubs.html` |
 | `remarks-page.py` | `python3 remarks-page.py` | `clubs.html`: all active clubs in one list with their description, each tagged with topics that the reader can filter on |
 
@@ -55,16 +56,21 @@ members, and the height of its map. Apart from the
 keys of `NOTES` and `DOUBTS`, the scripts contain no country names or codes. They only ask what a country has, so
 adding one takes no change to them.
 
-A region is one Level 1 file with a name and a color. A region with a number, such as an afdeling, also has a page of
-its own, which shows the Fotobond members and the other clubs in two colors. (There is no afdeling 13.)
-A region without a number, such as a Belgian province, exists only on its country's page.
+A region is one Level 1 file with a name and a color, and usually a page of its own.
+
+- A region with a number, such as an afdeling, always has a page. In a Fotobond country, that page shows the Fotobond
+  members and the other clubs in two colors. (There is no afdeling 13.)
+- A region without a number, such as a Belgian province, has a page if it has a `folder`. All its pins have the color
+  that the region has on its country's page.
+- The notes about the clubs of a region without a number are with its country's, under the country's code, so they show
+  on both pages.
 
 To add a country:
 
 1. Add an entry to `COUNTRIES`, with its regions in the order in which the legend should show them. A country without
    regions is fine too: its pins are all blue, and its table has no region column.
 2. Give it a code, and its regions numbers if they have any, that no other country or region uses: they are the keys
-   of the pages and of `NOTES`. `countries.py` stops with a message if they are not unique.
+   of the pages and of `NOTES`. A region without a number gets a `folder` if it should have a page. `countries.py` stops with a message if they are not unique.
    `build-all-pages.sh` takes the keys from there, so it needs no change.
 
 Every script starts by printing a warning for a `clubs*.level1.json` file that is not in `countries.py`, and for a
@@ -78,10 +84,12 @@ the country.
 ## The pages
 
 The pages form a tree: `index.html` ("Fotoclubs per land", photo clubs per country) links to one page per country, and
-a country's page links to the pages of its regions, if they have one. Now only the afdelingen do.
+a country's page links to the pages of its regions, if they have one. Now all regions do.
+The folders follow the same tree, and every map page is called `index.html`, so an address can end at its folder:
+`.../review/nederland/` or `.../review/nederland/afd06/`.
 
 - A page links to the pages above it ("← Alle landen › Nederland" at the top) and to the pages directly below it, but
-  never to a page at its own level: from one afdeling to another, the reader goes via the country's page.
+  never to a page at its own level: from one region to another, the reader goes via the country's page.
 - `clubs.html` is at the level of the country pages, so only `index.html` links to it.
 
 A page can have notes and doubts about some of its clubs. They are kept in two lists in `review-page.py`, `NOTES` and
@@ -101,9 +109,10 @@ Fotobond club, orange for another club, grey for a club whose afdeling is in dou
 has its own color, listed in the legend from west to east: green West-Vlaanderen, sky blue Oost-Vlaanderen,
 vermillion Brussel, reddish purple Vlaams-Brabant, blue Antwerpen, yellow Limburg. That order is the one in `countries.py`,
 because it describes Belgium, not the clubs. Orange is not used there, since it means "not a Fotobond member" on the
-Dutch pages; green is, because six colors are needed and the Belgian page has no Fotobond legend.
+Dutch pages; green is, because six colors are needed and the Belgian pages have no Fotobond legend.
 A club that stopped, or may have, is a dotted ring instead (see "Inactive and rejected clubs").
-The legend above the map shows only the kinds of marker that occur on that page.
+The legend above the map shows only the kinds of marker that occur on that page. On a country's page, a region's label
+in the legend is a link to that region's page. The other labels have no page to link to.
 
 ## A country's page
 
@@ -207,6 +216,7 @@ first script that fails.
 - A page that you don't rebuild keeps its old file in the folder, with the old date in its footer.
   After a change to the shared page layout, rebuild all of them.
 - Upload the folder as a whole; its layout and file names are the website's.
+  A page whose path changed stays online at its old address until it is deleted from the website.
 
 ## Cautions
 
